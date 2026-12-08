@@ -1,4 +1,4 @@
-name: Publish API to GitHub Pages Maven
+name: Publish Waterlogged and API to GitHub Pages Maven
 
 # 只在版本标签或手动触发时发布，避免 master 上的每次提交都覆盖同一个版本坐标。
 on:
@@ -29,9 +29,9 @@ jobs:
       - name: Add permission
         run: chmod +x ./gradlew
 
-      # :api 的 Pages 仓库指向 <root>/build/gh-pages，发布 remapped jar + sources jar + pom。
-      - name: Publish API artifact to local staging repo
-        run: ./gradlew :api:publishAllPublicationsToPagesRepository
+      # Root publication stages the remapped mod; :api stages the separate compile-time API artifact.
+      - name: Publish mod and API artifacts to local staging repo
+        run: ./gradlew publishAllPublicationsToPagesRepository :api:publishAllPublicationsToPagesRepository
 
       # Jekyll 会跳过 _ 开头的路径，也没有必要为二进制仓库做站点构建。
       - name: Disable Jekyll

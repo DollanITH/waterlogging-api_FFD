@@ -136,3 +136,11 @@ Date: 2026-11-14
 - FutureMC `thedarkcolour.futuremc.block.villagepillage.BlockWall` is now included in the common universal-property injection path. `MixinBlockWall` reads and writes the shared `WaterloggedBlockApi.UNIVERSAL_WATERLOGGED` property and safely returns `null` if a state lacks the property.
 - `gradlew.bat build` passed. In-game FutureMC wall placement, save/reload, sponge absorption, and fluid spread still require gameplay verification.
 - The Mixin config plugin checks for `thedarkcolour.futuremc.FutureMC` without initializing it, and applies the wall mixin only when that mod marker class is present; `compileJava` passed.
+
+## 2026-11-16 `/waterlogged fill` command
+
+- WorldEdit `//set`, `//replace` and `//walls` cannot produce a waterlogged block: a `BaseBlock` carries only a block id plus four metadata bits, and the existing core transformer only replays fluid captured by `ExtentBlockCopy` during copy/paste. On a `QUEUED` miss `ForgeWorld#setBlock` writes a dry host.
+- Added `dev.xy177.waterlogged.common.command.CommandWaterloggedFill`, registered from a new `FMLServerStartingEvent` handler in `WaterloggedMod`. Usage: `/waterlogged fill <fromX> <fromY> <fromZ> <toX> <toY> <toZ> <block> [meta] [fluid]`, permission level 2, volume limit 32768.
+- Each position goes through `WaterloggedBlockApi.setContainedFluid(world, pos, hostState, fluid, 3)`, so the host state and the `FFDStoredFluidStates`/`FFDFluidloggedData` records are written together and survive a chunk reload. Blocks that cannot hold a fluid are counted as skipped.
+- Lang keys live in `assets/waterlogged/lang/en_us.lang` and `zh_cn.lang`; the command class has no hard-coded strings.
+- `gradlew.bat build -x test --console=plain` passed with `mod_version = 0.1.2-beta`. In-game execution, chunk unload/reload, and a mixed selection of waterloggable and non-waterloggable blocks still need gameplay verification.

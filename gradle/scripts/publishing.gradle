@@ -1,24 +1,27 @@
-if (publish_to_maven.toBoolean()) {
-    publishing {
-        repositories {
+publishing {
+    repositories {
+        // GitHub Pages staging repo shared with the standalone API publication.
+        maven {
+            name = 'Pages'
+            url = layout.buildDirectory.dir('gh-pages')
+        }
+        if (publish_to_maven.toBoolean()) {
             maven {
                 name = maven_name.replaceAll("\\s", "")
                 url = maven_url
                 credentials(PasswordCredentials)
             }
         }
-        publications {
-            mavenJava(MavenPublication) {
-                from components.java // Publish with standard artifacts
-                setGroupId(root_package)// Publish with root package as maven group
-                setArtifactId(mod_id) // Publish artifacts with mod id as the artifact id
+    }
 
-                // Custom artifact:
-                // If you want to publish a different artifact to the one outputted when building normally
-                // Create a different gradle task (Jar task), in extra.gradle
-                // Remove the 'from components.java' line above
-                // Add this line (change the task name):
-                // artifacts task_name
+    publications {
+        waterlogged(MavenPublication) {
+            groupId = root_package
+            artifactId = mod_id
+            version = project.version
+            artifact(tasks.named(enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar'))
+            if (generate_sources_jar.toBoolean()) {
+                artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
             }
         }
     }

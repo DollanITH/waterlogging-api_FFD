@@ -1,0 +1,7 @@
+commands.waterlogged.usage=/waterlogged fill <fromX> <fromY> <fromZ> <toX> <toY> <toZ> <block> [meta] [fluid]
+commands.waterlogged.fill.success=Waterlogged %s block(s), skipped %s
+commands.waterlogged.unknownBlock=Unknown block: %s
+commands.waterlogged.unknownFluid=Unknown fluid: %s
+commands.waterlogged.badMeta=Invalid metadata value: %s
+commands.waterlogged.tooLarge=Selection too large: %s block(s), limit is %s
+commands.waterlogged.serverOnly=This command can only run on a server world

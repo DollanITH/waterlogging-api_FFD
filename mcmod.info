@@ -5,7 +5,7 @@
 		"version": "0.1.0",
 		"mcversion": "1.12.2",
 		"description": "Adds waterlogging support (From Farmers-Future-Delight Mod) with fluid flow, rendering, persistence, and bucket interaction.",
-		"authorList": ["xy177"],
+		"authorList": ["DollanITH", "xy177"],
 		"credits": "",
 		"url": "",
 		"updateJSON": "",

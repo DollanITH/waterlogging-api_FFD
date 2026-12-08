@@ -1,0 +1,7 @@
+commands.waterlogged.usage=/waterlogged fill <起点X> <起点Y> <起点Z> <终点X> <终点Y> <终点Z> <方块> [meta] [流体]
+commands.waterlogged.fill.success=已水浸 %s 个方块，跳过 %s 个
+commands.waterlogged.unknownBlock=未知方块：%s
+commands.waterlogged.unknownFluid=未知流体：%s
+commands.waterlogged.badMeta=无效的 metadata 值：%s
+commands.waterlogged.tooLarge=选区过大：%s 个方块，上限为 %s
+commands.waterlogged.serverOnly=该命令只能在服务端世界执行

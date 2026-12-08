@@ -133,7 +133,9 @@ unimined.minecraft {
 }
 
 dependencies {
-    api project(':api')
+    // Compile against the API, but keep its jar out of the Foundation bootstrap classpath.
+    // Dev runs stage its classes beside Waterlogged's mod classes for LaunchClassLoader.
+    compileOnly project(':api')
     if (use_asset_mover.toBoolean()) {
         implementation "com.cleanroommc:assetmover:${asset_mover_version}"
     }
@@ -216,7 +218,7 @@ if (!enable_shadow.toBoolean()) {
 }
 
 compileJava {
-    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_25
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_17
 }
 
 jar {
@@ -227,6 +229,16 @@ jar {
     finalizedBy(tasks.named(remapTaskName).get())
 }
 
+def stageApiClassesForClientRun = tasks.register('stageApiClassesForClientRun', Copy) {
+    dependsOn(':api:classes')
+    from(project(':api').layout.buildDirectory.dir('classes/java/main'))
+    into(sourceSets.main.output.classesDirs.singleFile)
+}
+
+tasks.named('preRunClient').configure {
+    dependsOn(stageApiClassesForClientRun)
+}
+
 shadowJar {
     //noinspection GroovyAssignabilityCheck,GroovyAccessibility
     configurations = [project.configurations.shadow]
@@ -234,7 +246,7 @@ shadowJar {
 }
 
 compileTestJava {
-    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_25
+    sourceCompatibility = targetCompatibility = JavaVersion.VERSION_17
 }
 
 test {

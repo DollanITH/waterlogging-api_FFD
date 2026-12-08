@@ -4,7 +4,7 @@ plugins {
     id 'top.outlands.unimined' version '1.4.47'
 }
 
-group = 'dev.xy177.waterlogged'
+group = 'dev.dollanith.waterlogged'
 version = rootProject.version
 base {
     archivesName = 'waterlogged-api'
@@ -13,6 +13,11 @@ base {
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
     withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 }
 
 unimined.minecraft {
@@ -43,7 +48,7 @@ publishing {
     }
     publications {
         api(MavenPublication) {
-            groupId = 'dev.xy177.waterlogged'
+            groupId = 'dev.dollanith.waterlogged'
             artifactId = 'waterlogged-api'
             artifact(tasks.named('remapJar'))
             artifact(tasks.named('sourcesJar')) { classifier = 'sources' }

@@ -31,7 +31,7 @@ Fluidlogged API 旧世界迁移命令与迁移界面也未复制，旧世界数�
 .\gradlew.bat build --console=plain
 ```
 
-输出是 `build/libs/waterlogged-0.1.0.jar`。
+输出是 `build/libs/waterlogged-0.1.2-beta.jar`。
 
 ## 验证状态
 
