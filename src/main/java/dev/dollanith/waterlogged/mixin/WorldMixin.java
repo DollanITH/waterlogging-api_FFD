@@ -92,6 +92,9 @@ public abstract class WorldMixin {
             CallbackInfoReturnable<Boolean> result) {
         if (WaterloggedBlockApi.isInternalStateWrite()) return;
         World world = (World) (Object) this;
+        // Client block writes include authoritative server updates. Reapplying
+        // the old contained fluid here can turn a received dry host wet again.
+        if (world.isRemote) return;
         IBlockState old = world.getBlockState(pos);
         if (old == next) return;
 

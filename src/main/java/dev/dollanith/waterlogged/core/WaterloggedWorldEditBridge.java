@@ -10,6 +10,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,12 +22,14 @@ import java.util.WeakHashMap;
 /** Runtime-only bridge used by the optional WorldEdit transformer. */
 public final class WaterloggedWorldEditBridge {
     private static final ThreadLocal<Pending> PENDING = new ThreadLocal<>();
+    private static final ThreadLocal<BlockPos> DIRECT_WRITE = new ThreadLocal<>();
     private static final Map<World, Map<Long, Pending>> QUEUED = new WeakHashMap<>();
     private static final Map<Object, Map<Long, Pending>> CLIPBOARDS = new WeakHashMap<>();
     private static final String SCHEMATIC_STATES = "WaterloggedContainedFluids";
     private WaterloggedWorldEditBridge() {}
 
     public static void begin(Object sourceExtent, Object sourcePos) {
+        DIRECT_WRITE.remove();
         try {
             BlockPos source = blockPos(sourcePos);
             World world = worldOf(sourceExtent);
@@ -77,6 +81,7 @@ public final class WaterloggedWorldEditBridge {
                 + targetPos + " writeSucceeded=" + writeSucceeded);
         if (!writeSucceeded) {
             PENDING.remove();
+            DIRECT_WRITE.remove();
             return;
         }
         try {
@@ -91,12 +96,15 @@ public final class WaterloggedWorldEditBridge {
             log("destination resolution failed extent=" + className(destinationExtent)
                     + " target=" + targetPos + " error=" + error);
             PENDING.remove();
+            DIRECT_WRITE.remove();
         }
     }
 
     public static void finish(World targetWorld, BlockPos target) {
         Pending pending = PENDING.get();
         PENDING.remove();
+        BlockPos directWrite = DIRECT_WRITE.get();
+        DIRECT_WRITE.remove();
         if (pending == null || targetWorld == null) {
             log("copy queue skipped pending=" + (pending != null)
                     + ", targetWorld=" + (targetWorld != null));
@@ -104,6 +112,7 @@ public final class WaterloggedWorldEditBridge {
         }
         if (!pending.waterlogged && pending.fluidState == null
                 && pending.fluidType == null && pending.hostState == null) {
+            discardQueued(targetWorld, target);
             return;
         }
         if (pending.source == null) {
@@ -116,15 +125,15 @@ public final class WaterloggedWorldEditBridge {
                     .put(target.toLong(), pending);
         }
         log("queued fluid copy source=" + pending.source + " target=" + target);
-        // ExtentBlockCopy.finish runs after destination.setBlock returns. The
-        // ForgeWorld hook runs inside setBlock, before this entry is queued, so
-        // consume it here while the successful target write is still current.
-        afterWorldEditBlockWrite(targetWorld, target);
+        // A direct ForgeWorld write happens inside setBlock. Reordered writes
+        // reach ForgeWorld later, when the edit session flushes its queue.
+        if (target.equals(directWrite)) afterWorldEditBlockWrite(targetWorld, target);
     }
 
     private static void storeClipboardState(Object clipboard, BlockPos target) {
         Pending pending = PENDING.get();
         PENDING.remove();
+        DIRECT_WRITE.remove();
         if (clipboard == null || pending == null
                 || (!pending.waterlogged && pending.fluidState == null
                         && pending.fluidType == null && pending.hostState == null)) return;
@@ -359,7 +368,29 @@ public final class WaterloggedWorldEditBridge {
 
     /** Call from the transformer without adding a branch to WorldEdit's framed method. */
     public static void afterWorldEditBlockWrite(World world, BlockPos target, boolean succeeded) {
+        if (PENDING.get() != null && succeeded) DIRECT_WRITE.set(target.toImmutable());
         if (succeeded) afterWorldEditBlockWrite(world, target);
+        else discardQueued(world, target);
+    }
+
+    private static void discardQueued(World world, BlockPos target) {
+        synchronized (QUEUED) {
+            Map<Long, Pending> entries = QUEUED.get(world);
+            if (entries != null) {
+                entries.remove(target.toLong());
+                if (entries.isEmpty()) QUEUED.remove(world);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void clearUnwrittenCopies(TickEvent.WorldTickEvent event) {
+        if (event.world.isRemote || event.phase != TickEvent.Phase.END) return;
+        synchronized (QUEUED) {
+            Map<Long, Pending> remaining = QUEUED.remove(event.world);
+            if (remaining != null && !remaining.isEmpty())
+                log("discarded unwritten fluid copies count=" + remaining.size());
+        }
     }
 
     /** Reapply a source captured by Chunk#setBlockState during WorldEdit //set. */

@@ -632,15 +632,18 @@ public final class WaterloggedBlockApi {
             }
             return true;
         }
+        // Defer client, neighbor, and observer notifications until both the
+        // listed host state and the paired fluid records have been cleared.
+        int stateFlags = (flags & ~3) | 16;
         if (!dryState.equals(current)
-                && !setBlockStateWithoutWaterloggingHook(world, pos, dryState, flags)) {
+                && !setBlockStateWithoutWaterloggingHook(world, pos, dryState, stateFlags)) {
             return false;
         }
         if (!dryState.equals(world.getBlockState(pos))) return false;
         FFDStoredFluidStates.remove(world, pos);
         if (!world.isRemote) {
             world.notifyBlockUpdate(pos, current, dryState, 3);
-            world.notifyNeighborsOfStateChange(pos, dryState.getBlock(), false);
+            world.notifyNeighborsOfStateChange(pos, dryState.getBlock(), true);
         }
         FFDStoredFluidStates.sync(world, pos);
         if (!world.isRemote) {

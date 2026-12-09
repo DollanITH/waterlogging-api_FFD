@@ -67,10 +67,19 @@ public final class FFDStoredFluidStates {
         // the block state was fully restored, which made water reappear only
         // after breaking the host.  Validate the live host's capability instead
         // of rejecting the persisted record on that transient name mismatch.
-        Block liveHost = access.getBlockState(pos).getBlock();
+        IBlockState liveState = access.getBlockState(pos);
+        Block liveHost = liveState.getBlock();
+        boolean listedHost = WaterloggedBlockApi.hasUniversalWaterloggedProperty(liveState)
+                || liveHost instanceof dev.dollanith.waterlogged.api.IWaterloggableBlock
+                || WaterloggedBlockApi.withWaterlogged(liveState, true) != null;
+        // A stale side-state must not turn an explicitly dry listed host back
+        // into water. Chunk and packet load paths restore the saved wet host
+        // state before normal world queries begin.
+        if (listedHost && !WaterloggedBlockApi.isWaterlogged(liveState)) {
+            return null;
+        }
         if (!mayContain(liveHost)
-                && !WaterloggedBlockApi.hasUniversalWaterloggedProperty(
-                        access.getBlockState(pos))) {
+                && !WaterloggedBlockApi.hasUniversalWaterloggedProperty(liveState)) {
             return null;
         }
         try {

@@ -4,6 +4,7 @@ import javax.annotation.Nullable;
 
 import dev.dollanith.waterlogged.api.WaterloggedBlockApi;
 import dev.dollanith.waterlogged.common.fluid.FFDStoredFluidStates;
+import dev.dollanith.waterlogged.common.network.WaterloggedNetwork;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
@@ -70,15 +71,22 @@ public final class WaterloggedBucketHandler {
             return;
         }
 
+        if (event.getWorld().isRemote) {
+            event.setFilledBucket(filled.getResult());
+            event.setResult(Event.Result.ALLOW);
+            return;
+        }
         // Clear the host only after the state write (or stored-fluid removal for
         // an additional host) succeeds.  Consuming the bucket before this check
         // can lose the fluid when a client/server state update is rejected.
         if (!WaterloggedBlockApi.setDryState(event.getWorld(), pos, state, 11)) {
             return;
         }
+        syncBucketPickup(event.getWorld(), pos);
         player.addStat(StatList.getObjectUseStats(Items.BUCKET));
-        player.playSound(fluid.getFillSound(new FluidStack(fluid, Fluid.BUCKET_VOLUME)),
-                1.0F, 1.0F);
+        event.getWorld().playSound(null, pos,
+                fluid.getFillSound(new FluidStack(fluid, Fluid.BUCKET_VOLUME)),
+                SoundCategory.PLAYERS, 1.0F, 1.0F);
         event.setFilledBucket(filled.getResult());
         event.setResult(Event.Result.ALLOW);
     }
@@ -147,15 +155,16 @@ public final class WaterloggedBucketHandler {
         }
         event.setCanceled(true);
         event.setCancellationResult(EnumActionResult.SUCCESS);
+        if (event.getWorld().isRemote) return;
         if (!WaterloggedBlockApi.setDryState(event.getWorld(), pos, state, 11)) {
             event.setCancellationResult(EnumActionResult.FAIL);
             return;
         }
-        if (!event.getWorld().isRemote) {
-            player.addStat(StatList.getObjectUseStats(Items.BUCKET));
-            player.playSound(fluid.getFillSound(source), 1.0F, 1.0F);
-            consumeFluidContainer(player, event.getHand(), stack, filled.getResult());
-        }
+        syncBucketPickup(event.getWorld(), pos);
+        player.addStat(StatList.getObjectUseStats(Items.BUCKET));
+        event.getWorld().playSound(null, pos, fluid.getFillSound(source),
+                SoundCategory.PLAYERS, 1.0F, 1.0F);
+        consumeFluidContainer(player, event.getHand(), stack, filled.getResult());
     }
 
     /** The block-click packet carries the actual host position.  ItemBucket's
@@ -193,17 +202,15 @@ public final class WaterloggedBucketHandler {
         }
         event.setCanceled(true);
         event.setCancellationResult(EnumActionResult.SUCCESS);
+        if (event.getWorld().isRemote) return;
         if (!WaterloggedBlockApi.setDryState(event.getWorld(), pos, state, 11)) {
             event.setCancellationResult(EnumActionResult.FAIL);
             return;
         }
-        // ItemBucket predicts removal on the client as well.  The server's
-        // block-change packet remains authoritative if the interaction fails.
-        if (event.getWorld().isRemote) {
-            return;
-        }
+        syncBucketPickup(event.getWorld(), pos);
         player.addStat(StatList.getObjectUseStats(Items.BUCKET));
-        player.playSound(fluid.getFillSound(source), 1.0F, 1.0F);
+        event.getWorld().playSound(null, pos, fluid.getFillSound(source),
+                SoundCategory.PLAYERS, 1.0F, 1.0F);
         consumeFluidContainer(event, filled.getResult());
     }
 
@@ -363,6 +370,15 @@ public final class WaterloggedBucketHandler {
         } else if (result != null && !result.isEmpty()) {
             ItemHandlerHelper.giveItemToPlayer(player, result);
         }
+    }
+
+    /** Send the cleared chunk side-state before the server syncs the filled bucket. */
+    private static void syncBucketPickup(net.minecraft.world.World world, BlockPos pos) {
+        if (world.isRemote) return;
+        int chunkX = pos.getX() >> 4;
+        int chunkZ = pos.getZ() >> 4;
+        WaterloggedNetwork.sendStoredFluidChunk(world, chunkX, chunkZ,
+                FFDStoredFluidStates.snapshot(world, chunkX, chunkZ));
     }
 
     private static IBlockState withWaterlogged(IBlockState state, boolean waterlogged) {

@@ -34,6 +34,7 @@ public final class WaterloggedMod {
         MinecraftForge.EVENT_BUS.register(WaterloggedBucketHandler.class);
         MinecraftForge.EVENT_BUS.register(FFDFluidloggedData.class);
         MinecraftForge.EVENT_BUS.register(FFDStoredFluidStates.class);
+        MinecraftForge.EVENT_BUS.register(dev.dollanith.waterlogged.core.WaterloggedWorldEditBridge.class);
         proxy.preInit();
     }
 

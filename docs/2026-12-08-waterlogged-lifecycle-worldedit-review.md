@@ -23,12 +23,20 @@
 | 功能 | 当前代码覆盖 | 边界 |
 | --- | --- | --- |
 | `//copy` / `//cut` | `ExtentBlockCopy` 捕获源位置的 host、流体状态和类型，并附到内存 clipboard。 | 尚未在新客户端执行命令验证。 |
-| `//paste` / `//stack` | 成功写入后立即消费复制记录；修正此前“写入钩子先运行、队列后入队”导致记录可能滞留的问题。可恢复普通及配置的额外宿主。 | 目标方块必须能承载该流体；不支持的目标会留下诊断日志。运行时未验收。 |
+| `//paste` / `//stack` | 根据实际写入方式，在直接写入返回后或队列落地时恢复复制记录。 | 2026-12-09 的日志证实此前实现失败；新修复尚未经过游戏内验收。 |
 | `//schematic save/load`，MCEdit `.schematic` | 新增可选 `WaterloggedContainedFluids` 根 NBT 列表，保存相对坐标、流体注册名、流体方块注册名和 metadata；加载时恢复到 clipboard。第三方忽略该字段仍可读取普通方块。 | 只实现 MCEdit `.schematic`；未验证 DollanFuture 等其他 transformer 的运行顺序。 |
 | Sponge `.schem` | 未实现含水 side-state 扩展。 | 当前 Waterlogged writer/reader 注入的是 MCEdit 格式类。DollanFuture 的 Sponge 转换会构造新的 legacy NBT 根，并未复制任意 Waterlogged 扩展字段，因此不能宣称 `.schem` 保存含水状态。 |
 | `//set` | 直接以水源覆盖可含水宿主时保留水；覆盖为空气或水等不同目标时按写入结果清理旧记录。工作区已有 `/waterlogged fill` 命令可按坐标范围显式填充 host 与流体。 | WorldEdit `BaseBlock` 只有方块 ID 与 4-bit metadata，`//set` pattern 本身不能指定独立流体。现有 fill 命令不是 WorldEdit 选区版 `//set`。 |
 
 相关改动位于 [WaterloggedWorldEditBridge.java](../src/main/java/dev/dollanith/waterlogged/core/WaterloggedWorldEditBridge.java)、[WaterloggedWorldEditTransformer.java](../src/main/java/dev/dollanith/waterlogged/core/WaterloggedWorldEditTransformer.java) 和 [WaterloggedLoadingPlugin.java](../src/main/java/dev/dollanith/waterlogged/WaterloggedLoadingPlugin.java)。
+
+## 2026-12-09：复制与 stack 的写入时序修复
+
+用户提供的最新日志显示，源世界和剪贴板中的含水记录均已捕获，但 `//stack` 与 `//paste` 都在目标仍为 `minecraft:air` 时输出 `deferred copy target cannot be waterlogged`。先前报告将 `ExtentBlockCopy` 返回视为目标已落地是错误的：WorldEdit 的 `MultiStageReorder` 可以先缓存写入，再在 flush 时调用 `ForgeWorld#setBlock`。
+
+桥接代码现在区分同步写入与缓存写入：同步写入返回后恢复流体；缓存写入保留目标记录，等 `ForgeWorld` 的成功写入钩子执行后再恢复。失败或未落地的记录会清理，防止以后错误应用到相同坐标。原有 clipboard 和 MCEdit schematic 数据格式未改动。
+
+本轮 `gradlew.bat compileJava --console=plain` 成功。遵照先不启动客户端的要求，尚未验证 `//stack`、`//copy`、`//paste`、schematic 的游戏内行为，也未验证放水、存档重进和收水的完整生命周期；需要新的实机日志才能确认修复效果。
 
 ## DollanFuture 只读兼容评估
 
