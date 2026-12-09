@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Extends vanilla sponge absorption to water stored inside waterlogged hosts. */
 @Mixin(BlockSponge.class)
 public abstract class BlockSpongeMixin {
-    @Inject(method = "tryAbsorb", at = @At("HEAD"))
+    @Inject(method = "tryAbsorb", at = @At("TAIL"))
     private void waterlogged$absorbContained(World world, BlockPos origin, IBlockState state,
                                               CallbackInfo callback) {
         if (world.isRemote) return;

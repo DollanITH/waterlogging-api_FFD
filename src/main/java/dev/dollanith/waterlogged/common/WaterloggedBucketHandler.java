@@ -3,6 +3,7 @@ package dev.dollanith.waterlogged.common;
 import javax.annotation.Nullable;
 
 import dev.dollanith.waterlogged.api.WaterloggedBlockApi;
+import dev.dollanith.waterlogged.common.block.WaterloggedPlantFluid;
 import dev.dollanith.waterlogged.common.fluid.FFDStoredFluidStates;
 import dev.dollanith.waterlogged.common.network.WaterloggedNetwork;
 import net.minecraft.block.state.IBlockState;
@@ -25,6 +26,7 @@ import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidActionResult;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTank;
 import net.minecraftforge.fluids.FluidUtil;
@@ -325,9 +327,14 @@ public final class WaterloggedBucketHandler {
         if (!event.getWorld().isRemote) {
             FFDStoredFluidStates.set(event.getWorld(), pos,
                     WaterloggedBlockApi.sourceState(fluid.getFluid()));
-            event.getWorld().scheduleUpdate(pos, state.getBlock(),
-                    WaterloggedBlockApi.fluidTickRate(event.getWorld(), fluid.getFluid()));
-            event.getWorld().notifyNeighborsOfStateChange(pos, state.getBlock(), false);
+            boolean absorbed = fluid.getFluid() == FluidRegistry.WATER
+                    && WaterloggedPlantFluid.absorbWaterloggedByNearbySponge(
+                            event.getWorld(), pos);
+            if (!absorbed) {
+                event.getWorld().scheduleUpdate(pos, state.getBlock(),
+                        WaterloggedBlockApi.fluidTickRate(event.getWorld(), fluid.getFluid()));
+                event.getWorld().notifyNeighborsOfStateChange(pos, state.getBlock(), false);
+            }
             consumeFluidContainer(event, emptied);
             event.getWorld().playSound(null, pos, fluid.getFluid().getEmptySound(fluid),
                     SoundCategory.BLOCKS, 1.0F, 1.0F);

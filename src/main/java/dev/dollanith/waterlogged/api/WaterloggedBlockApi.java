@@ -578,6 +578,10 @@ public final class WaterloggedBlockApi {
         IBlockState wetState = withWaterlogged(state, true);
         if (wetState == null && WaterloggedConfig.isAdditionalWaterloggingBlock(world, state.getBlock())) {
             FFDStoredFluidStates.set(world, pos, sourceState(fluid));
+            if (fluid == FluidRegistry.WATER
+                    && WaterloggedPlantFluid.absorbWaterloggedByNearbySponge(world, pos)) {
+                return true;
+            }
             world.notifyNeighborsOfStateChange(pos, state.getBlock(), false);
             world.scheduleUpdate(pos, state.getBlock(), fluidTickRate(world, fluid));
             return true;
@@ -585,10 +589,22 @@ public final class WaterloggedBlockApi {
         if (wetState == null) {
             return false;
         }
-        if (!setBlockStateWithoutWaterloggingHook(world, pos, wetState, flags)) {
+        // Commit the host and both side records before notifying neighbors.
+        // A sponge can run synchronously from the neighbor notification and
+        // interpret a listed wet state without its records as water; if it
+        // dries the host in that window, recording afterward resurrects stale
+        // contained fluid on the already-dry block.
+        int deferredFlags = (flags & ~3) | 16;
+        IBlockState oldState = world.getBlockState(pos);
+        if (!setBlockStateWithoutWaterloggingHook(world, pos, wetState, deferredFlags)) {
             return false;
         }
         recordContainedFluid(world, pos, fluid);
+        world.markAndNotifyBlock(pos, world.getChunk(pos), oldState, wetState, flags);
+        if (fluid == FluidRegistry.WATER
+                && WaterloggedPlantFluid.absorbWaterloggedByNearbySponge(world, pos)) {
+            return true;
+        }
         world.scheduleUpdate(pos, wetState.getBlock(), fluidTickRate(world, fluid));
         return true;
     }

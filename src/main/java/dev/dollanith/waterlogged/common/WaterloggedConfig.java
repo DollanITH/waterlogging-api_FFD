@@ -20,11 +20,14 @@ import dev.dollanith.waterlogged.common.fluid.FFDFluidloggedData;
 
 /** Server fluid policy; the NBT shape follows Farmer's Future Delight. */
 public final class WaterloggedConfig {
+    public static final String CATEGORY_WATERLOGGING = "waterlogging";
+    private static final String[] MODES = {"AUTO", "ENABLED", "DISABLED"};
+    private static final String[] SCOPES = {"WATER", "ALL_FLUIDS", "WHITELIST", "BLACKLIST"};
     private static Configuration config;
-    private static String mode = "AUTO";
-    private static String scope = "WATER";
-    private static String[] fluids = new String[0];
-    private static String[] blocks = new String[0];
+    private static volatile String mode = "AUTO";
+    private static volatile String scope = "WATER";
+    private static volatile String[] fluids = new String[0];
+    private static volatile String[] blocks = new String[0];
     private static final Map<World, NBTTagCompound> remotePolicies = new WeakHashMap<>();
 
     private WaterloggedConfig() {}
@@ -32,14 +35,56 @@ public final class WaterloggedConfig {
     public static void load(File file) {
         config = new Configuration(file);
         config.load();
-        mode = config.getString("waterloggingMode", "waterlogging", "AUTO",
-                "ENABLED, DISABLED, or AUTO (yield to Fluidlogged API)");
-        scope = config.getString("fluidloggingScope", "waterlogging", "WATER",
-                "WATER, ALL_FLUIDS, WHITELIST, or BLACKLIST");
-        fluids = config.getStringList("fluidloggingFluidList", "waterlogging", new String[0],
-                "Forge fluid registry names");
-        blocks = config.getStringList("waterloggingAdditionalBlocks", "waterlogging", new String[0],
-                "Additional block registry names that can contain a fluid state");
+        config.setCategoryComment(CATEGORY_WATERLOGGING,
+                "Waterlogging rules. Edit these options in Mods > Waterlogged > Config. "
+                + "On a multiplayer server, the server's policy is authoritative.\n"
+                + "含水规则。也可在“模组 > Waterlogged > 配置”中修改。多人游戏中以服务端规则为准。");
+        readValues();
+        config.setCategoryLanguageKey(CATEGORY_WATERLOGGING,
+                "config.waterlogged.category.waterlogging");
+        config.setCategoryPropertyOrder(CATEGORY_WATERLOGGING, Arrays.asList(
+                "waterloggingMode", "fluidloggingScope", "fluidloggingFluidList",
+                "waterloggingAdditionalBlocks"));
+        setPropertyLanguageKey("waterloggingMode", "config.waterlogged.option.mode");
+        setPropertyLanguageKey("fluidloggingScope", "config.waterlogged.option.scope");
+        setPropertyLanguageKey("fluidloggingFluidList", "config.waterlogged.option.fluids");
+        setPropertyLanguageKey("waterloggingAdditionalBlocks", "config.waterlogged.option.blocks");
+        if (config.hasChanged()) config.save();
+    }
+
+    private static void setPropertyLanguageKey(String name, String languageKey) {
+        config.getCategory(CATEGORY_WATERLOGGING).get(name).setLanguageKey(languageKey);
+    }
+
+    private static void readValues() {
+        mode = config.getString("waterloggingMode", CATEGORY_WATERLOGGING, "AUTO",
+                "AUTO yields to Fluidlogged API when it is installed; ENABLED always enables "
+                + "this mod; DISABLED turns waterlogging off.\nAUTO：检测到 Fluidlogged API 时让位；"
+                + "ENABLED：始终启用；DISABLED：关闭含水功能。", MODES);
+        scope = config.getString("fluidloggingScope", CATEGORY_WATERLOGGING, "WATER",
+                "WATER allows vanilla water only; ALL_FLUIDS allows every fluid; WHITELIST "
+                + "allows only listed fluids; BLACKLIST allows all except listed fluids.\n"
+                + "WATER：仅原版水；ALL_FLUIDS：全部流体；WHITELIST：仅列表中的流体；"
+                + "BLACKLIST：除列表外的流体。", SCOPES);
+        fluids = config.getStringList("fluidloggingFluidList", CATEGORY_WATERLOGGING,
+                new String[0], "Fluid registry names used by WHITELIST/BLACKLIST, for example "
+                + "minecraft:water or examplemod:brine. A fluid block registry name is also accepted.\n"
+                + "供 WHITELIST/BLACKLIST 使用的流体注册名，例如 minecraft:water 或 "
+                + "examplemod:brine；也可填写流体方块的注册名。");
+        blocks = config.getStringList("waterloggingAdditionalBlocks", CATEGORY_WATERLOGGING,
+                new String[0], "Additional block registry names that can contain a fluid, for "
+                + "example minecraft:oak_trapdoor.\n可额外含水的方块注册名，例如 minecraft:oak_trapdoor。");
+    }
+
+    /** The Forge configuration backing both the file and the in-game GUI. */
+    public static Configuration getConfiguration() {
+        return config;
+    }
+
+    /** Apply values edited by Forge's Mod Options configuration screen. */
+    public static synchronized void onConfigChanged() {
+        if (config == null) return;
+        readValues();
         if (config.hasChanged()) config.save();
     }
 

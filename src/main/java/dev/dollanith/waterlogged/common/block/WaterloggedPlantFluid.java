@@ -523,8 +523,8 @@ public final class WaterloggedPlantFluid {
         return true;
     }
 
-    /** Trigger sponge absorption from a contained host's own scheduled tick. */
-    private static boolean absorbWaterloggedByNearbySponge(World world, BlockPos waterPos) {
+    /** Let an adjacent sponge consume a committed contained-water state. */
+    public static boolean absorbWaterloggedByNearbySponge(World world, BlockPos waterPos) {
         if (!WaterloggedBlockApi.isWaterlogged(world, waterPos)
                 || WaterloggedBlockApi.getContainedFluid(world, waterPos)
                         != FluidRegistry.WATER) {

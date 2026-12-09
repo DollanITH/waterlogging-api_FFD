@@ -2,6 +2,7 @@ package dev.dollanith.waterlogged.proxy;
 
 import java.util.Map;
 import dev.dollanith.waterlogged.client.WaterloggedClientEvents;
+import dev.dollanith.waterlogged.client.gui.WaterloggedConfigEvents;
 import dev.dollanith.waterlogged.common.fluid.FFDFluidloggedData;
 import dev.dollanith.waterlogged.common.fluid.FFDStoredFluidStates;
 import net.minecraft.client.Minecraft;
@@ -13,6 +14,7 @@ import net.minecraftforge.common.MinecraftForge;
 public final class ClientProxy extends CommonProxy {
     @Override public void preInit() {
         MinecraftForge.EVENT_BUS.register(WaterloggedClientEvents.class);
+        MinecraftForge.EVENT_BUS.register(WaterloggedConfigEvents.class);
         WaterloggedClientEvents.registerStateMappers();
     }
     @Override public World getClientWorld() { return Minecraft.getMinecraft().world; }
