@@ -22,8 +22,10 @@
     "futuremc.MixinBlockWall"
   ],
   "client": [
+    "BlockRendererDispatcherMixin",
     "BlockFluidRendererMixin",
     "BlockModelShapesMixin",
+    "RenderChunkMixin",
     "RenderGlobalMixin",
     "StateMapperMixin"
   ],

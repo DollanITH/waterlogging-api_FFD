@@ -39,10 +39,16 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
     private static final float SIDE_INSET = 0.001F;
 
     private final IBakedModel plantModel;
+    private final boolean fluidOnly;
     private volatile WaterQuadCache waterQuadCache;
 
     public WaterloggedPlantBakedModel(IBakedModel plantModel) {
+        this(plantModel, false);
+    }
+
+    public WaterloggedPlantBakedModel(IBakedModel plantModel, boolean fluidOnly) {
         this.plantModel = plantModel;
+        this.fluidOnly = fluidOnly;
     }
 
     public IBakedModel getPlantModel() {
@@ -52,6 +58,8 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
     @Override
     public List<BakedQuad> getQuads(@Nullable IBlockState state, @Nullable EnumFacing side, long rand) {
         BlockRenderLayer layer = MinecraftForgeClient.getRenderLayer();
+        if (fluidOnly && (layer != BlockRenderLayer.TRANSLUCENT
+                || state == null || !containsWater(state))) return Collections.emptyList();
         if (layer == BlockRenderLayer.TRANSLUCENT) {
             if (state == null || !containsWater(state)) {
                 return plantModel.getQuads(state, side, rand);
@@ -63,7 +71,7 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
             for (List<BakedQuad> face : getWaterQuads(state).values()) {
                 quads.addAll(face);
             }
-            if (state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) {
+            if (!fluidOnly && state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) {
                 quads.addAll(plantModel.getQuads(state, null, rand));
                 for (EnumFacing face : EnumFacing.values()) {
                     quads.addAll(plantModel.getQuads(state, face, rand));
