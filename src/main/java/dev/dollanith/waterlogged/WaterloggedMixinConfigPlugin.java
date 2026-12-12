@@ -47,6 +47,9 @@ public class WaterloggedMixinConfigPlugin implements IMixinConfigPlugin {
      */
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".actinium.ActiniumFluidModelMixin")) {
+            return Launch.classLoader.isClassExist("com.dhj.actinium.render.terrain.compile.ChunkBlockRendererRouter");
+        }
         if (mixinClassName.equals(".mod.futuremc.")) {
             return Launch.classLoader.isClassExist("thedarkcolour.futuremc.FutureMC");
         }

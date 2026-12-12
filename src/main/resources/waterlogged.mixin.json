@@ -22,6 +22,9 @@
     "futuremc.MixinBlockWall"
   ],
   "client": [
+    "actinium.ActiniumFluidModelMixin",
+    "actinium.ActiniumWaterIdentityMixin",
+    "actinium.ActiniumShaderIdentityMixin",
     "BlockRendererDispatcherMixin",
     "BlockFluidRendererMixin",
     "BlockModelShapesMixin",

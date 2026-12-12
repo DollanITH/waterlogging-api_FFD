@@ -425,7 +425,7 @@ public final class WaterloggedPlantFluid {
             return;
         }
         IBlockState state = world.getBlockState(pos);
-        if (isWaterloggedBlock(state)) {
+        if (isWaterloggedBlock(state) || hasTwoAdjacentWaterSources(world, pos)) {
             Block currentBlock = state.getBlock();
             Fluid fluid = WaterloggedBlockApi.getContainedFluid(world, pos);
             world.scheduleUpdate(pos, currentBlock,
@@ -439,7 +439,8 @@ public final class WaterloggedPlantFluid {
             return;
         }
         IBlockState state = world.getBlockState(pos);
-        if (WaterloggedBlockApi.isWaterlogged(world, pos)) {
+        if (WaterloggedBlockApi.isWaterlogged(world, pos)
+                || hasTwoAdjacentWaterSources(world, pos)) {
             Fluid fluid = WaterloggedBlockApi.getContainedFluid(world, pos);
             world.scheduleUpdate(pos, state.getBlock(),
                     WaterloggedBlockApi.fluidTickRate(world, fluid));
@@ -457,7 +458,15 @@ public final class WaterloggedPlantFluid {
         if (absorbWaterloggedByNearbySponge(world, pos)) {
             return;
         }
-        if (!WaterloggedBlockApi.isWaterlogged(world, pos)) return;
+        if (!WaterloggedBlockApi.isWaterlogged(world, pos)) {
+            if (hasTwoAdjacentWaterSources(world, pos)
+                    && ForgeEventFactory.canCreateFluidSource(world, pos,
+                            Blocks.WATER.getDefaultState(), true)) {
+                WaterloggedBlockApi.setContainedFluid(world, pos, world.getBlockState(pos),
+                        FluidRegistry.WATER, 3);
+            }
+            return;
+        }
 
         Fluid contained = WaterloggedBlockApi.getContainedFluid(world, pos);
         // A wet host loaded from an older save may have the listed property but
@@ -473,25 +482,48 @@ public final class WaterloggedPlantFluid {
         flowContainedFluid(world, pos, contained);
     }
 
-    /** Extend vanilla sponge absorption to contained source water. */
-    public static boolean absorbWaterloggedAtSponge(World world, BlockPos spongePos,
-            IBlockState spongeState) {
-        if (world == null || world.isRemote || spongePos == null || spongeState == null
-                || spongeState.getBlock() != Blocks.SPONGE) {
+    /** Dry hosts may acquire a source only from two open horizontal source neighbours. */
+    public static boolean hasTwoAdjacentWaterSources(World world, BlockPos pos) {
+        if (world.isRemote || !world.isAreaLoaded(pos, 1, false)
+                || !WaterloggedConfig.isFluidAllowed(world, FluidRegistry.WATER)) return false;
+        IBlockState host = world.getBlockState(pos);
+        if (WaterloggedBlockApi.isWaterlogged(world, pos)
+                || WaterloggedBlockApi.getContainedFluid(world, pos) != null
+                || (withWaterlogged(host, true) == null
+                    && !WaterloggedConfig.isAdditionalWaterloggingBlock(world, host.getBlock()))) {
             return false;
         }
-        boolean absorbed = false;
+        int sources = 0;
+        for (EnumFacing side : EnumFacing.Plane.HORIZONTAL) {
+            BlockPos neighbour = pos.offset(side);
+            if (WaterloggedBlockApi.getSourceFluid(world, neighbour) == FluidRegistry.WATER
+                    && canPassThrough(world, neighbour, pos, side.getOpposite())
+                    && ++sources >= 2) return true;
+        }
+        return false;
+    }
+
+    /** Absorb ordinary water and contained water in one vanilla-sized traversal. */
+    public static boolean absorbWaterAtSponge(World world, BlockPos spongePos) {
+        if (world == null || world.isRemote || spongePos == null) return false;
+        IBlockState liveSponge = world.getBlockState(spongePos);
+        if (liveSponge.getBlock() != Blocks.SPONGE
+                || liveSponge.getValue(BlockSponge.WET)) {
+            return false;
+        }
+
         Queue<BlockPos> queue = new ArrayDeque<>();
         Queue<Integer> depths = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
+        List<BlockPos> containedWater = new ArrayList<>();
+        List<BlockPos> ordinaryWater = new ArrayList<>();
         queue.add(spongePos);
         depths.add(0);
         visited.add(spongePos);
-        int removed = 0;
-        while (!queue.isEmpty() && removed < 64) {
+        int found = 0;
+        while (!queue.isEmpty() && found <= 64) {
             BlockPos current = queue.remove();
             int depth = depths.remove();
-            if (depth >= 6) continue;
             for (EnumFacing side : EnumFacing.values()) {
                 BlockPos pos = current.offset(side);
                 if (!visited.add(pos)) continue;
@@ -499,27 +531,51 @@ public final class WaterloggedPlantFluid {
                 boolean contained = WaterloggedBlockApi.isWaterlogged(world, pos)
                         && WaterloggedBlockApi.getContainedFluid(world, pos)
                                 == FluidRegistry.WATER;
-                boolean ordinaryWater = state.getMaterial() == Material.WATER;
-                if (!contained && !ordinaryWater) continue;
-                if (contained && WaterloggedBlockApi.setDryState(world, pos, state, 3)) {
-                    absorbed = true;
-                    removed++;
+                boolean ordinary = !contained && state.getMaterial() == Material.WATER;
+                if (!contained && !ordinary) continue;
+                if (contained) containedWater.add(pos);
+                else ordinaryWater.add(pos);
+                found++;
+                if (depth < 6) {
+                    queue.add(pos);
+                    depths.add(depth + 1);
                 }
-                queue.add(pos);
-                depths.add(depth + 1);
+                if (found > 64) break;
             }
         }
-        if (!absorbed) {
+        if (found == 0) return false;
+
+        // Set the sponge wet without neighbor callbacks before clearing hosts;
+        // their atomic dry transition notifies neighbors and could otherwise
+        // recursively start another absorption while this traversal is active.
+        IBlockState wetSponge = liveSponge.withProperty(BlockSponge.WET, Boolean.TRUE);
+        if (!world.setBlockState(spongePos, wetSponge, 2)) return false;
+
+        List<BlockPos> removedOrdinaryWater = new ArrayList<>();
+        int removed = 0;
+        for (BlockPos pos : ordinaryWater) {
+            if (world.getBlockState(pos).getMaterial() == Material.WATER
+                    && world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2)) {
+                removedOrdinaryWater.add(pos);
+                removed++;
+            }
+        }
+        for (BlockPos pos : containedWater) {
+            IBlockState state = world.getBlockState(pos);
+            if (WaterloggedBlockApi.isWaterlogged(world, pos)
+                    && WaterloggedBlockApi.getContainedFluid(world, pos) == FluidRegistry.WATER
+                    && WaterloggedBlockApi.setDryState(world, pos, state, 3)) {
+                removed++;
+            }
+        }
+        if (removed == 0) {
+            world.setBlockState(spongePos, liveSponge, 2);
             return false;
         }
-        IBlockState live = world.getBlockState(spongePos);
-        if (live.getBlock() == Blocks.SPONGE
-                && !live.getValue(BlockSponge.WET).equals(Boolean.TRUE)) {
-            world.setBlockState(spongePos,
-                    live.withProperty(BlockSponge.WET, Boolean.TRUE), 2);
-            world.playEvent(2001, spongePos,
-                    Block.getIdFromBlock(Blocks.WATER));
+        for (BlockPos pos : removedOrdinaryWater) {
+            world.notifyNeighborsOfStateChange(pos, Blocks.AIR, false);
         }
+        world.playEvent(2001, spongePos, Block.getIdFromBlock(Blocks.WATER));
         return true;
     }
 
@@ -534,7 +590,7 @@ public final class WaterloggedPlantFluid {
             BlockPos pos = waterPos.offset(side);
             IBlockState state = world.getBlockState(pos);
             if (state.getBlock() == Blocks.SPONGE
-                    && absorbWaterloggedAtSponge(world, pos, state)) {
+                    && absorbWaterAtSponge(world, pos)) {
                 return true;
             }
         }
@@ -789,6 +845,8 @@ public final class WaterloggedPlantFluid {
         if (wetState != null
                 || WaterloggedConfig.isAdditionalWaterloggingBlock(world, state.getBlock())
                 || WaterloggedBlockApi.isWaterlogged(world, pos)) {
+            // Flowing water must not become a permanent source in each dry host.
+            // Source placement is handled separately by setContainedFluid.
             return false;
         }
         Block fluidBlock = fluid == null ? null : fluid.getBlock();

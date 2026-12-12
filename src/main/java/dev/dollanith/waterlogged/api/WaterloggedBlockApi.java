@@ -740,7 +740,8 @@ public final class WaterloggedBlockApi {
         }
         block.updateTick(world, pos, state, random);
         IBlockState current = world.getBlockState(pos);
-        if (isWaterlogged(world, pos)) {
+        if (isWaterlogged(world, pos)
+                || WaterloggedPlantFluid.hasTwoAdjacentWaterSources(world, pos)) {
             updateTick(world, pos, current);
         }
     }

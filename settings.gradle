@@ -33,6 +33,33 @@ pluginManagement {
             url = 'https://maven.wagyourtail.xyz/snapshots'
         }
     }
+
+    resolutionStrategy {
+        // Every `plugins {}` entry is looked up through a marker artifact (`<id>.gradle.plugin-<version>.jar`) that only
+        // ever carries a POM - the jar does not exist upstream. Gradle still probes for it, and the mirror answers 502
+        // instead of 404 on paths it has not cached; a single 5xx makes Gradle disable that repository for the rest of
+        // the build, which then takes every curse.maven dependency down with it. Naming the implementation module
+        // removes the marker lookup, so the probe never happens.
+        eachPlugin {
+            switch (requested.id.id) {
+                case 'com.gradleup.shadow':
+                    useModule("com.gradleup.shadow:shadow-gradle-plugin:${requested.version}")
+                    break
+                case 'org.jetbrains.gradle.plugin.idea-ext':
+                    useModule("gradle.plugin.org.jetbrains.gradle.plugin.idea-ext:gradle-idea-ext:${requested.version}")
+                    break
+                case 'net.kyori.blossom':
+                    useModule("net.kyori:blossom:${requested.version}")
+                    break
+                case 'org.gradle.toolchains.foojay-resolver-convention':
+                    useModule("org.gradle.toolchains:foojay-resolver:${requested.version}")
+                    break
+                case 'top.outlands.unimined':
+                    useModule("top.outlands.unimined:unimined:${requested.version}")
+                    break
+            }
+        }
+    }
 }
 
 plugins {
