@@ -23,10 +23,13 @@
   ],
   "client": [
     "actinium.ActiniumFluidModelMixin",
+    "actinium.ActiniumTerrainFluidModelMixin",
+    "actinium.ActiniumFluidTintMixin",
     "actinium.ActiniumWaterIdentityMixin",
     "actinium.ActiniumShaderIdentityMixin",
     "BlockRendererDispatcherMixin",
     "BlockFluidRendererMixin",
+    "BlockColorsMixin",
     "BlockModelShapesMixin",
     "RenderChunkMixin",
     "RenderGlobalMixin",

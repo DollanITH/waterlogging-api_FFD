@@ -16,6 +16,8 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockDoor;
 import net.minecraft.block.BlockLiquid;
 import net.minecraft.block.BlockSponge;
+import net.minecraft.block.BlockSlab;
+import net.minecraft.block.BlockStairs;
 import net.minecraft.block.BlockTrapDoor;
 import net.minecraft.block.BlockLeaves;
 import net.minecraft.block.properties.IProperty;
@@ -63,6 +65,22 @@ public final class WaterloggedPlantFluid {
             new BooleanProperty("water_west_visible");
     public static final IUnlistedProperty<Boolean> WATER_EAST_VISIBLE =
             new BooleanProperty("water_east_visible");
+    public static final IUnlistedProperty<Integer> WATER_NORTH_VISIBLE_SEGMENTS =
+            new IntegerProperty("water_north_visible_segments");
+    public static final IUnlistedProperty<Integer> WATER_SOUTH_VISIBLE_SEGMENTS =
+            new IntegerProperty("water_south_visible_segments");
+    public static final IUnlistedProperty<Integer> WATER_WEST_VISIBLE_SEGMENTS =
+            new IntegerProperty("water_west_visible_segments");
+    public static final IUnlistedProperty<Integer> WATER_EAST_VISIBLE_SEGMENTS =
+            new IntegerProperty("water_east_visible_segments");
+    public static final IUnlistedProperty<Boolean> WATER_NORTH_OVERLAY =
+            new BooleanProperty("water_north_overlay");
+    public static final IUnlistedProperty<Boolean> WATER_SOUTH_OVERLAY =
+            new BooleanProperty("water_south_overlay");
+    public static final IUnlistedProperty<Boolean> WATER_WEST_OVERLAY =
+            new BooleanProperty("water_west_overlay");
+    public static final IUnlistedProperty<Boolean> WATER_EAST_OVERLAY =
+            new BooleanProperty("water_east_overlay");
     public static final IUnlistedProperty<Boolean> WATER_DOWN_VISIBLE =
             new BooleanProperty("water_down_visible");
     public static final IUnlistedProperty<Float> WATER_FLOW_ANGLE =
@@ -196,6 +214,10 @@ public final class WaterloggedPlantFluid {
         return new IUnlistedProperty<?>[] {
                 WATER_ABOVE, WATER_NORTH_VISIBLE, WATER_SOUTH_VISIBLE,
                 WATER_WEST_VISIBLE, WATER_EAST_VISIBLE, WATER_DOWN_VISIBLE,
+                WATER_NORTH_VISIBLE_SEGMENTS, WATER_SOUTH_VISIBLE_SEGMENTS,
+                WATER_WEST_VISIBLE_SEGMENTS, WATER_EAST_VISIBLE_SEGMENTS,
+                WATER_NORTH_OVERLAY, WATER_SOUTH_OVERLAY,
+                WATER_WEST_OVERLAY, WATER_EAST_OVERLAY,
                 WATER_FLOW_ANGLE,
                 WATER_NORTH_WEST, WATER_SOUTH_WEST,
                 WATER_SOUTH_EAST, WATER_NORTH_EAST,
@@ -207,6 +229,7 @@ public final class WaterloggedPlantFluid {
         if (!WaterloggedBlockApi.isWaterlogged(world, pos)) {
             return state;
         }
+        state = actualFluidShape(state, world, pos);
         if (!(state instanceof IExtendedBlockState)
                 || !((IExtendedBlockState) state).getUnlistedNames().contains(WATER_ABOVE)) {
             IBlockState original = state;
@@ -261,8 +284,24 @@ public final class WaterloggedPlantFluid {
                         isFluidFaceVisible(state, world, pos, EnumFacing.WEST))
                 .withProperty(WATER_EAST_VISIBLE,
                         isFluidFaceVisible(state, world, pos, EnumFacing.EAST))
+                .withProperty(WATER_NORTH_VISIBLE_SEGMENTS,
+                        visibleFluidFaceSegments(state, world, pos, fluid, EnumFacing.NORTH))
+                .withProperty(WATER_SOUTH_VISIBLE_SEGMENTS,
+                        visibleFluidFaceSegments(state, world, pos, fluid, EnumFacing.SOUTH))
+                .withProperty(WATER_WEST_VISIBLE_SEGMENTS,
+                        visibleFluidFaceSegments(state, world, pos, fluid, EnumFacing.WEST))
+                .withProperty(WATER_EAST_VISIBLE_SEGMENTS,
+                        visibleFluidFaceSegments(state, world, pos, fluid, EnumFacing.EAST))
                 .withProperty(WATER_DOWN_VISIBLE,
                         isFluidFaceVisible(state, world, pos, EnumFacing.DOWN))
+                .withProperty(WATER_NORTH_OVERLAY,
+                        needsWaterOverlay(world, pos, EnumFacing.NORTH, fluid))
+                .withProperty(WATER_SOUTH_OVERLAY,
+                        needsWaterOverlay(world, pos, EnumFacing.SOUTH, fluid))
+                .withProperty(WATER_WEST_OVERLAY,
+                        needsWaterOverlay(world, pos, EnumFacing.WEST, fluid))
+                .withProperty(WATER_EAST_OVERLAY,
+                        needsWaterOverlay(world, pos, EnumFacing.EAST, fluid))
                 .withProperty(WATER_NORTH_WEST, northWest)
                 .withProperty(WATER_SOUTH_WEST, southWest)
                 .withProperty(WATER_SOUTH_EAST, southEast)
@@ -313,6 +352,15 @@ public final class WaterloggedPlantFluid {
         return target.withProperty(property, source.getValue(property));
     }
 
+    private static boolean needsWaterOverlay(IBlockAccess world, BlockPos pos,
+            EnumFacing face, Fluid fluid) {
+        if (fluid != FluidRegistry.WATER) return false;
+        BlockPos neighborPos = pos.offset(face);
+        return world.getBlockState(neighborPos).getBlockFaceShape(
+                world, neighborPos, face.getOpposite())
+                == net.minecraft.block.state.BlockFaceShape.SOLID;
+    }
+
     private static boolean isFluidFaceVisible(IBlockState state, IBlockAccess world,
             BlockPos pos, EnumFacing face) {
         IBlockState neighbor = world.getBlockState(pos.offset(face));
@@ -321,6 +369,75 @@ public final class WaterloggedPlantFluid {
                 && (state.getBlock() instanceof BlockLeaves
                         || !state.isSideSolid(world, pos, face))
                 && !neighbor.isOpaqueCube();
+    }
+
+    private static int visibleFluidFaceSegments(IBlockState state, IBlockAccess world,
+            BlockPos pos, Fluid fluid, EnumFacing face) {
+        IBlockState actual = actualFluidShape(state, world, pos);
+        int ownProfile = getFluidBoundaryProfile(actual, face);
+        boolean partialCavity = getFluidCavityMask(actual) != 0;
+        if (ownProfile == 0 || (!partialCavity && !(state.getBlock() instanceof BlockLeaves)
+                && state.isSideSolid(world, pos, face))) return 0;
+
+        BlockPos neighborPos = pos.offset(face);
+        IBlockState neighbor = world.getBlockState(neighborPos);
+        if (neighbor.isOpaqueCube()) return 0;
+        if (!containsFluid(world, neighborPos, fluid)) return ownProfile;
+
+        IBlockState neighborShape = actualFluidShape(neighbor, world, neighborPos);
+        int neighborProfile = getFluidBoundaryProfile(neighborShape, face.getOpposite());
+        return ownProfile & ~neighborProfile;
+    }
+
+    private static IBlockState actualFluidShape(IBlockState state, IBlockAccess world, BlockPos pos) {
+        if (world.getWorldType() == net.minecraft.world.WorldType.DEBUG_ALL_BLOCK_STATES) return state;
+        return state.getActualState(world, pos);
+    }
+
+    /** Horizontal fluid cavity in four half-block columns. Bit 4 marks the lower vertical half. */
+    public static int getFluidCavityMask(IBlockState state) {
+        if (state.getBlock() instanceof BlockSlab && !((BlockSlab) state.getBlock()).isDouble()) {
+            return state.getValue(BlockSlab.HALF) == BlockSlab.EnumBlockHalf.TOP ? 31 : 15;
+        }
+        if (!(state.getBlock() instanceof BlockStairs)) return 0;
+        EnumFacing facing = state.getValue(BlockStairs.FACING);
+        int solid = stairHalfMask(facing);
+        switch (state.getValue(BlockStairs.SHAPE)) {
+            case INNER_LEFT: solid |= stairHalfMask(facing.rotateYCCW()); break;
+            case INNER_RIGHT: solid |= stairHalfMask(facing.rotateY()); break;
+            case OUTER_LEFT: solid &= stairHalfMask(facing.rotateYCCW()); break;
+            case OUTER_RIGHT: solid &= stairHalfMask(facing.rotateY()); break;
+            default: break;
+        }
+        return (15 ^ solid)
+                | (state.getValue(BlockStairs.HALF) == BlockStairs.EnumHalf.TOP ? 16 : 0);
+    }
+
+    /** Four-bit side profile. Each row is one vertical half and each bit is one side segment. */
+    public static int getFluidBoundaryProfile(IBlockState state, EnumFacing face) {
+        int cavity = getFluidCavityMask(state);
+        if (cavity == 0) return 15;
+        int quadrants = cavity & 15;
+        int sideSegments;
+        switch (face) {
+            case NORTH: sideSegments = quadrants & 3; break;
+            case EAST: sideSegments = ((quadrants >> 1) & 1) | (((quadrants >> 3) & 1) << 1); break;
+            case SOUTH: sideSegments = ((quadrants >> 2) & 1) | (((quadrants >> 3) & 1) << 1); break;
+            case WEST: sideSegments = (quadrants & 1) | (((quadrants >> 2) & 1) << 1); break;
+            default: return 0;
+        }
+        int verticalHalf = (cavity & 16) != 0 ? 0 : 1;
+        return sideSegments << (verticalHalf * 2);
+    }
+
+    private static int stairHalfMask(EnumFacing face) {
+        switch (face) {
+            case NORTH: return 3;
+            case SOUTH: return 12;
+            case WEST: return 5;
+            case EAST: return 10;
+            default: throw new IllegalArgumentException(face.toString());
+        }
     }
 
     public static IBlockState getFluidState(IBlockState state) {
@@ -1218,6 +1335,34 @@ public final class WaterloggedPlantFluid {
 
         @Override
         public String valueToString(Boolean value) {
+            return String.valueOf(value);
+        }
+    }
+
+    private static final class IntegerProperty implements IUnlistedProperty<Integer> {
+        private final String name;
+
+        private IntegerProperty(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public boolean isValid(Integer value) {
+            return value != null && value >= 0 && value <= 15;
+        }
+
+        @Override
+        public Class<Integer> getType() {
+            return Integer.class;
+        }
+
+        @Override
+        public String valueToString(Integer value) {
             return String.valueOf(value);
         }
     }

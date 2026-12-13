@@ -8,6 +8,7 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.BlockModelRenderer;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.block.model.IBakedModel;
+import net.minecraft.util.BlockRenderLayer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,6 +29,22 @@ public abstract class ActiniumFluidModelMixin {
         if (!(model instanceof WaterloggedPlantBakedModel)
                 || !ChunkBlockRendererRouter.shouldUseFastRenderer(world, buffer)) return;
         ChunkBufferBuilder chunkBuffer = (ChunkBufferBuilder) buffer;
+        WaterloggedPlantBakedModel waterloggedModel = (WaterloggedPlantBakedModel) model;
+        if (chunkBuffer.getLayer() == BlockRenderLayer.TRANSLUCENT
+                && waterloggedModel.shouldSplitWaterAndHost(state)) {
+            boolean rendered = chunkBuffer.getContext().getBlockRenderer().renderModel(
+                    waterloggedModel.getFluidOnlyModel(), state, pos,
+                    (ActiniumBlockAccess) world, chunkBuffer.getLayer(),
+                    chunkBuffer.isAllowRenderPassOptimization());
+            if (state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) {
+                rendered |= chunkBuffer.getContext().getBlockRenderer().renderModel(
+                        waterloggedModel.getHostOnlyModel(), state, pos,
+                        (ActiniumBlockAccess) world, chunkBuffer.getLayer(),
+                        chunkBuffer.isAllowRenderPassOptimization());
+            }
+            result.setReturnValue(rendered);
+            return;
+        }
         result.setReturnValue(chunkBuffer.getContext().getBlockRenderer().renderModel(
                 model, state, pos, (ActiniumBlockAccess) world, chunkBuffer.getLayer(),
                 chunkBuffer.isAllowRenderPassOptimization()));
