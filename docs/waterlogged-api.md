@@ -4,8 +4,8 @@ The API is published as a separate artifact so integrations can compile against 
 
 The Pages Maven repository publishes both artifacts:
 
-- Main mod: `dev.dollanith:waterlogged:0.1.2-beta`
-- Compile-time API: `dev.dollanith.waterlogged:waterlogged-api:0.1.2-beta`
+- Main mod: `dev.dollanith:waterlogged:0.1.5-beta`
+- Compile-time API: `dev.dollanith.waterlogged:waterlogged-api:0.1.5-beta`
 
 The main mod jar embeds the API classes. Runtime installations need the main mod; integrations use the API artifact as a compile-only dependency.
 
@@ -23,11 +23,11 @@ repositories {
 
 dependencies {
     // Unimined / RetroFuturaGradle: the plugin remaps the published jar back into development mappings
-    modCompileOnly 'dev.dollanith.waterlogged:waterlogged-api:0.1.2-beta'
+    modCompileOnly 'dev.dollanith.waterlogged:waterlogged-api:0.1.5-beta'
 }
 
 // Plain ForgeGradle (fg.deobf environment) instead uses:
-// compileOnly fg.deobf('dev.dollanith.waterlogged:waterlogged-api:0.1.2-beta')
+// compileOnly fg.deobf('dev.dollanith.waterlogged:waterlogged-api:0.1.5-beta')
 ```
 
 The published jar is remapped, but the API surface only names Minecraft types in signatures and calls no Minecraft members, so its names come out identical to the development mappings (1.12.2 srg keeps the mcp class names) and a plain `compileOnly` compiles too. `modCompileOnly` is still the safer declaration: Unimined runs the artifact through its searge to mcp remapper, which matters the moment a default method or constant starts referencing a Minecraft member. Outside Unimined, wrap the coordinate with the loader plugin's deobf helper (`fg.deobf` on ForgeGradle 4+, `deobf` on RetroFuturaGradle) if the IDE resolves `func_`/`field_` names. `-sources.jar` ships alongside the binary, so IDEA resolves the sources automatically. Dependencies are stripped from the published POM (Unimined logs `stripping dependencies from published POM of api`), so nothing transitive leaks into an integration's classpath.

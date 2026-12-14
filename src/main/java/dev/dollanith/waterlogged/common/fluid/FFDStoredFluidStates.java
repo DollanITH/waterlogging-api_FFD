@@ -72,10 +72,14 @@ public final class FFDStoredFluidStates {
         boolean listedHost = WaterloggedBlockApi.hasUniversalWaterloggedProperty(liveState)
                 || liveHost instanceof dev.dollanith.waterlogged.api.IWaterloggableBlock
                 || WaterloggedBlockApi.withWaterlogged(liveState, true) != null;
-        // A stale side-state must not turn an explicitly dry listed host back
-        // into water. Chunk and packet load paths restore the saved wet host
-        // state before normal world queries begin.
-        if (listedHost && !WaterloggedBlockApi.isWaterlogged(liveState)) {
+        // On the server, a dry listed host is authoritative and stale side
+        // data must not turn it wet again. On the client, however, vanilla's
+        // chunk palette can arrive after this mod's stored-fluid packet and
+        // temporarily overwrite the wet host state with a dry palette entry.
+        // Keep the server-synchronized side record authoritative for client
+        // rendering/F3 until the server sends the matching removal update.
+        if (shouldRejectDryHostRecord(world.isRemote, listedHost,
+                WaterloggedBlockApi.isWaterlogged(liveState))) {
             return null;
         }
         if (!mayContain(liveHost)
@@ -119,9 +123,15 @@ public final class FFDStoredFluidStates {
 
     public static IBlockState changed(IBlockState old, Chunk chunk, BlockPos pos, IBlockState next) {
         if (RESTORING.contains(chunk)) return old;
-        if (old != null && !WaterloggedBlockApi.isInternalStateWrite()
-                && (old.getBlock() != next.getBlock()
-                || WaterloggedBlockApi.isWaterlogged(old) && !WaterloggedBlockApi.isWaterlogged(next))) {
+        // Only the server can decide that contained fluid was removed. A
+        // client chunk/block palette update may be stale or arrive out of
+        // order with the stored-fluid packet; clearing here loses the wet
+        // state until an unrelated later block update happens to replay it.
+        if (shouldRemoveOnStateChange(chunk.getWorld().isRemote,
+                WaterloggedBlockApi.isInternalStateWrite(), old != null,
+                old != null && old.getBlock() != next.getBlock(),
+                old != null && WaterloggedBlockApi.isWaterlogged(old),
+                WaterloggedBlockApi.isWaterlogged(next))) {
             remove(chunk.getWorld(), pos);
         }
         // WorldEdit and other bulk writers often bypass World#setBlockState
@@ -161,6 +171,18 @@ public final class FFDStoredFluidStates {
                             WaterloggedBlockApi.getFluidForBlock(old.getBlock())));
         }
         return old;
+    }
+
+    static boolean shouldRejectDryHostRecord(boolean remote, boolean listedHost,
+            boolean hostStateWet) {
+        return !remote && listedHost && !hostStateWet;
+    }
+
+    static boolean shouldRemoveOnStateChange(boolean remote, boolean internalWrite,
+            boolean hasOldState, boolean blockChanged, boolean oldStateWet,
+            boolean newStateWet) {
+        return !remote && !internalWrite && hasOldState
+                && (blockChanged || oldStateWet && !newStateWet);
     }
 
     public static boolean mayContain(Block block) {

@@ -181,6 +181,11 @@ sourceSets {
     }
 }
 
+// Minecraft and Forge are compile-only for the main mod, but Minecraft-aware
+// regression tests need those same mapped classes on both test classpaths.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.compileClasspath
+
 idea {
     module {
         inheritOutputDirs = true

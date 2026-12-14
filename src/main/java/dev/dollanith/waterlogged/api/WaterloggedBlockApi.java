@@ -281,6 +281,12 @@ public final class WaterloggedBlockApi {
                 "thedarkcolour.futuremc.block.villagepillage.BlockWall")) {
             return true;
         }
+        if (block instanceof BlockSlab) {
+            // Do not require the vanilla HALF property here. Third-party slabs
+            // may use their own half property; appending the shared waterlogged
+            // flag keeps that original state layout intact.
+            return !((BlockSlab) block).isDouble();
+        }
         if (block instanceof BlockStairs || block instanceof BlockFence
                 || block instanceof BlockWall || block instanceof BlockPane
                 || block instanceof BlockTrapDoor || block instanceof BlockLadder
@@ -291,7 +297,7 @@ public final class WaterloggedBlockApi {
 ) {
             return true;
         }
-        return block instanceof BlockSlab && !((BlockSlab) block).isDouble();
+        return false;
     }
 
     public static boolean canBeWaterlogged(IBlockState state) {

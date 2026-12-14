@@ -28,6 +28,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumParticleTypes;
+import net.minecraft.util.IStringSerializable;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -252,6 +253,8 @@ public final class WaterloggedPlantFluid {
                     RENDER_STATES.put(state.getBlock(), container);
                 }
             }
+            // Preserve the exact listed state layout supplied by the host.
+            // Third-party property names and values must survive fluid rendering.
             state = container.getBaseState();
             for (IProperty<?> property : original.getPropertyKeys()) {
                 state = copyListedProperty(state, original, property);
@@ -275,7 +278,8 @@ public final class WaterloggedPlantFluid {
         float northEast = getFluidHeight(world, pos.east(), fluid);
         Vec3d offset = state.getOffset(world, pos);
         return extended
-                .withProperty(WATER_ABOVE, containsFluid(world, pos.up(), fluid))
+                .withProperty(WATER_ABOVE, containsFluid(world, pos.up(), fluid)
+                        && (fluid != FluidRegistry.WATER || waterReachesBelow(world, pos.up(), 15)))
                 .withProperty(WATER_NORTH_VISIBLE,
                         isFluidFaceVisible(state, world, pos, EnumFacing.NORTH))
                 .withProperty(WATER_SOUTH_VISIBLE,
@@ -319,11 +323,14 @@ public final class WaterloggedPlantFluid {
         if (current >= 8) current = 0;
         double x = 0.0D;
         double z = 0.0D;
+        IBlockState host = actualFluidShape(world.getBlockState(pos), world, pos);
         for (EnumFacing side : EnumFacing.Plane.HORIZONTAL) {
             BlockPos neighbor = pos.offset(side);
-            if (world.getBlockState(pos).isSideSolid(world, pos, side)
-                    || world.getBlockState(neighbor).isSideSolid(
+            if (isFluidSideSolid(world.getBlockState(pos), world, pos, side)
+                    || isFluidSideSolid(world.getBlockState(neighbor),
                     world, neighbor, side.getOpposite())) continue;
+            // A solid stair quadrant cannot drain towards a lower pool.
+            if (getFluidBoundaryProfile(host, side) == 0) continue;
             int difference;
             if (containsFluid(world, neighbor, fluid)) {
                 int level = fluidLevel(WaterloggedBlockApi.getFluidState(world, neighbor));
@@ -356,8 +363,8 @@ public final class WaterloggedPlantFluid {
             EnumFacing face, Fluid fluid) {
         if (fluid != FluidRegistry.WATER) return false;
         BlockPos neighborPos = pos.offset(face);
-        return world.getBlockState(neighborPos).getBlockFaceShape(
-                world, neighborPos, face.getOpposite())
+        return fluidBlockFaceShape(world.getBlockState(neighborPos), world,
+                neighborPos, face.getOpposite())
                 == net.minecraft.block.state.BlockFaceShape.SOLID;
     }
 
@@ -367,7 +374,7 @@ public final class WaterloggedPlantFluid {
         Fluid fluid = WaterloggedBlockApi.getContainedFluid(world, pos);
         return !containsFluid(world, pos.offset(face), fluid)
                 && (state.getBlock() instanceof BlockLeaves
-                        || !state.isSideSolid(world, pos, face))
+                        || !isFluidSideSolid(state, world, pos, face))
                 && !neighbor.isOpaqueCube();
     }
 
@@ -377,7 +384,7 @@ public final class WaterloggedPlantFluid {
         int ownProfile = getFluidBoundaryProfile(actual, face);
         boolean partialCavity = getFluidCavityMask(actual) != 0;
         if (ownProfile == 0 || (!partialCavity && !(state.getBlock() instanceof BlockLeaves)
-                && state.isSideSolid(world, pos, face))) return 0;
+                && isFluidSideSolid(state, world, pos, face))) return 0;
 
         BlockPos neighborPos = pos.offset(face);
         IBlockState neighbor = world.getBlockState(neighborPos);
@@ -394,10 +401,68 @@ public final class WaterloggedPlantFluid {
         return state.getActualState(world, pos);
     }
 
+    /**
+     * Keep a third-party slab's own side-solid behavior when it works. Some
+     * BlockSlab subclasses expose a different property named "half"; vanilla
+     * Block methods may still ask that state for BlockSlab.HALF and throw.
+     * In that malformed-state case, use the declared half value as a boundary
+     * fallback without replacing or normalizing the state.
+     */
+    static boolean isFluidSideSolid(IBlockState state, IBlockAccess world,
+            BlockPos pos, EnumFacing side) {
+        try {
+            return state.isSideSolid(world, pos, side);
+        } catch (IllegalArgumentException missingProperty) {
+            if (!isNonstandardSingleSlabState(state) || !isMissingPropertyLookup(missingProperty)) {
+                throw missingProperty;
+            }
+            return side == (isTopSlab(state) ? EnumFacing.UP : EnumFacing.DOWN);
+        }
+    }
+
+    static net.minecraft.block.state.BlockFaceShape fluidBlockFaceShape(
+            IBlockState state, IBlockAccess world, BlockPos pos, EnumFacing side) {
+        try {
+            return state.getBlockFaceShape(world, pos, side);
+        } catch (IllegalArgumentException missingProperty) {
+            if (!isNonstandardSingleSlabState(state) || !isMissingPropertyLookup(missingProperty)) {
+                throw missingProperty;
+            }
+            return side == (isTopSlab(state) ? EnumFacing.UP : EnumFacing.DOWN)
+                    ? net.minecraft.block.state.BlockFaceShape.SOLID
+                    : net.minecraft.block.state.BlockFaceShape.UNDEFINED;
+        }
+    }
+
+    private static boolean isNonstandardSingleSlabState(IBlockState state) {
+        return state.getBlock() instanceof BlockSlab
+                && !((BlockSlab) state.getBlock()).isDouble()
+                && (!state.getPropertyKeys().contains(BlockSlab.HALF)
+                    || !state.getProperties().containsKey(BlockSlab.HALF));
+    }
+
+    private static boolean isMissingPropertyLookup(IllegalArgumentException exception) {
+        String message = exception.getMessage();
+        return message != null && message.startsWith("Cannot get property ");
+    }
+
+    private static boolean isTopSlab(IBlockState state) {
+        Comparable<?> vanillaHalf = state.getProperties().get(BlockSlab.HALF);
+        if (vanillaHalf != null) return vanillaHalf == BlockSlab.EnumBlockHalf.TOP;
+        for (IProperty<?> property : state.getPropertyKeys()) {
+            if (!"half".equals(property.getName())) continue;
+            Comparable<?> value = state.getProperties().get(property);
+            String name = value instanceof IStringSerializable
+                    ? ((IStringSerializable) value).getName() : String.valueOf(value);
+            return "top".equalsIgnoreCase(name);
+        }
+        return false;
+    }
+
     /** Horizontal fluid cavity in four half-block columns. Bit 4 marks the lower vertical half. */
     public static int getFluidCavityMask(IBlockState state) {
         if (state.getBlock() instanceof BlockSlab && !((BlockSlab) state.getBlock()).isDouble()) {
-            return state.getValue(BlockSlab.HALF) == BlockSlab.EnumBlockHalf.TOP ? 31 : 15;
+            return isTopSlab(state) ? 31 : 15;
         }
         if (!(state.getBlock() instanceof BlockStairs)) return 0;
         EnumFacing facing = state.getValue(BlockStairs.FACING);
@@ -455,12 +520,39 @@ public final class WaterloggedPlantFluid {
         return Blocks.AIR.getDefaultState();
     }
 
+    // Corner samples are SE, SW, NE, NW of their respective cells.
+    // A bottom stair/slab holds water above a solid floor. Its water cannot
+    // raise a lower pool, even when both cells share a projected corner.
+    private static boolean waterReachesBelow(IBlockAccess world, BlockPos upper, int corners) {
+        boolean wetHost = WaterloggedBlockApi.isWaterlogged(world, upper);
+        if (!wetHost) return true;
+        boolean matchingFluidBelow = containsFluid(world, upper.down(), FluidRegistry.WATER);
+        if (!matchingFluidBelow) return false;
+        IBlockState state = world.getBlockState(upper);
+        int cavity = getFluidCavityMask(actualFluidShape(state, world, upper));
+        boolean bottomBlocked = isFluidSideSolid(state, world, upper, EnumFacing.DOWN);
+        return canWaterloggedCornerFeedBelow(wetHost, matchingFluidBelow, cavity,
+                corners, bottomBlocked);
+    }
+
+    static boolean canWaterloggedCornerFeedBelow(boolean wetHost,
+            boolean matchingFluidBelow, int cavityMask, int cornerMask,
+            boolean bottomBlocked) {
+        if (!wetHost) return true;
+        if (!matchingFluidBelow) return false;
+        if (cavityMask != 0) {
+            return (cavityMask & 16) != 0 && (cavityMask & cornerMask) != 0;
+        }
+        return !bottomBlocked;
+    }
+
     public static float getFluidHeight(IBlockAccess world, BlockPos pos, Fluid fluid) {
         int count = 0;
         float total = 0.0F;
         for (int index = 0; index < 4; index++) {
             BlockPos sample = pos.add(-(index & 1), 0, -((index >> 1) & 1));
-            if (containsFluid(world, sample.up(), fluid)) {
+            if (containsFluid(world, sample.up(), fluid)
+                    && (fluid != FluidRegistry.WATER || waterReachesBelow(world, sample.up(), 8 >> index))) {
                 return 1.0F;
             }
             IBlockState state = world.getBlockState(sample);
