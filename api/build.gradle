@@ -1,11 +1,12 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'top.outlands.unimined' version '1.4.47'
+    id 'xyz.wagyourtail.unimined' version '1.4.37-kappa'
 }
 
 group = 'dev.dollanith.waterlogged'
 version = rootProject.version
+layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('api'))
 base {
     archivesName = 'waterlogged-api'
 }
@@ -20,11 +21,37 @@ tasks.withType(JavaCompile).configureEach {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'McpMappingMirror'
+                url = 'https://nexus.jsdu.cn/repository/'
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup('de.oceanlabs.mcp') }
+    }
+    maven {
+        name = 'CleanroomLoader'
+        url = uri('https://maven.cleanroommc.com/')
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'UniminedMinecraftLocalCache'
+                url = uri("${rootProject.gradle.gradleUserHomeDir}/caches/unimined/maven")
+            }
+        }
+        filter { includeGroup('net.minecraft') }
+    }
+}
+
 unimined.minecraft {
     version '1.12.2'
     mappings { mcp('stable', '39-1.12') }
-    outlands { loader '2026.11.11' }
-    runs { off = true }
+    cleanroom { loader(rootProject.cleanroom_loader_version) }
+    runs.off = true
     defaultRemapJar = false
     remap(tasks.named('jar').get()) { }
 }
@@ -38,7 +65,7 @@ publishing {
     repositories {
         // 本地暂存仓库：GitHub Actions 先发布到这里，再把目录推到 gh-pages 分支，
         // 由 GitHub Pages 提供为 https://dollanith.github.io/waterlogging-api_FFD/
-        // 本地想验证发布内容时也可以直接跑这个仓库的任务，产物在 <root>/build/gh-pages。
+        // 本地想验证发布内容时也可以直接跑这个仓库的任务，产物在 <root>/build/cleanroom/gh-pages。
         maven {
             name = 'Pages'
             url = rootProject.layout.buildDirectory.dir('gh-pages')

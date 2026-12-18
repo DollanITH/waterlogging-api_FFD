@@ -11,11 +11,11 @@ import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
-import top.outlands.foundation.IExplicitTransformer;
+import net.minecraft.launchwrapper.IClassTransformer;
 
-/** Optional transformer for WorldEdit block copies and MCEdit schematics. */
+/** Mandatory Foundation transformer for WorldEdit block copies and MCEdit schematics. */
 @SuppressWarnings("unused")
-public final class WaterloggedWorldEditTransformer implements IExplicitTransformer {
+public final class WaterloggedWorldEditTransformer implements IClassTransformer {
     private static final String VECTOR = "Lcom/sk89q/worldedit/Vector;";
     private static final String BRIDGE = "dev/dollanith/waterlogged/core/WaterloggedWorldEditBridge";
     private static final String SCHEMATIC_WRITER =
@@ -28,7 +28,23 @@ public final class WaterloggedWorldEditTransformer implements IExplicitTransform
     private static final int RESULT_LOCAL = 53;
 
     @Override
-    public byte[] transform(byte[] bytes) {
+    public byte[] transform(String name, String transformedName, byte[] bytes) {
+        if (bytes == null || !isWorldEditTarget(name) && !isWorldEditTarget(transformedName)) {
+            return bytes;
+        }
+        return transform(bytes);
+    }
+
+    private static boolean isWorldEditTarget(String name) {
+        if (name == null) return false;
+        String internalName = name.replace('.', '/');
+        return internalName.equals("com/sk89q/worldedit/function/block/ExtentBlockCopy")
+                || internalName.equals(SCHEMATIC_WRITER)
+                || internalName.equals(SCHEMATIC_READER)
+                || internalName.equals("com/sk89q/worldedit/forge/ForgeWorld");
+    }
+
+    public static byte[] transform(byte[] bytes) {
         try {
             ClassNode type = new ClassNode(Opcodes.ASM9);
             new ClassReader(bytes).accept(type, 0);
@@ -99,7 +115,7 @@ public final class WaterloggedWorldEditTransformer implements IExplicitTransform
     }
 
     /** Persist clipboard side states in the optional custom NBT of MCEdit .schematic files. */
-    private byte[] transformSchematicWriter(ClassNode type) {
+    private static byte[] transformSchematicWriter(ClassNode type) {
         for (MethodNode method : type.methods) {
             if (!"write".equals(method.name)
                     || !method.desc.equals("(Lcom/sk89q/worldedit/extent/clipboard/Clipboard;"
@@ -137,7 +153,7 @@ public final class WaterloggedWorldEditTransformer implements IExplicitTransform
     }
 
     /** Restore MCEdit schematic side states to the loaded clipboard before later paste operations. */
-    private byte[] transformSchematicReader(ClassNode type) {
+    private static byte[] transformSchematicReader(ClassNode type) {
         for (MethodNode method : type.methods) {
             if (!"read".equals(method.name)
                     || !method.desc.equals("(Lcom/sk89q/worldedit/world/registry/WorldData;)"
@@ -171,7 +187,7 @@ public final class WaterloggedWorldEditTransformer implements IExplicitTransform
         return previous;
     }
 
-    private byte[] transformForgeWorld(ClassNode type) {
+    private static byte[] transformForgeWorld(ClassNode type) {
         for (MethodNode method : type.methods) {
             if (!"setBlock".equals(method.name)
                     || !method.desc.equals("(Lcom/sk89q/worldedit/Vector;"
@@ -199,7 +215,7 @@ public final class WaterloggedWorldEditTransformer implements IExplicitTransform
         return typeBytes(type);
     }
 
-    private byte[] typeBytes(ClassNode type) {
+    private static byte[] typeBytes(ClassNode type) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         type.accept(writer);
         return writer.toByteArray();

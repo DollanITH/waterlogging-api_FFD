@@ -29,6 +29,7 @@ import net.minecraftforge.client.model.pipeline.UnpackedBakedQuad;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
+import org.apache.logging.log4j.LogManager;
 import dev.dollanith.waterlogged.api.WaterloggedBlockApi;
 import dev.dollanith.waterlogged.common.block.WaterloggedPlantFluid;
 
@@ -37,6 +38,8 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
     private static final float SOURCE_WATER_SURFACE = 16.0F * (8.0F / 9.0F - 0.001F);
     private static final float FULL_WATER_SURFACE = 16.0F;
     private static final float SIDE_INSET = 0.001F;
+    private static final ConcurrentMap<String, Boolean> NULL_QUAD_WARNINGS =
+            new ConcurrentHashMap<>();
 
     private final IBakedModel plantModel;
     private final RenderPart renderPart;
@@ -124,22 +127,55 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
         if (renderPart == RenderPart.FLUID_ONLY) {
             if (layer != BlockRenderLayer.TRANSLUCENT || state == null || !containsWater(state)
                     || side == null) return Collections.emptyList();
-            return getWaterQuads(state).get(side);
+            return withoutNullQuads(state, side, getWaterQuads(state).get(side));
         }
         if (state == null || layer != BlockRenderLayer.TRANSLUCENT || !containsWater(state)) {
             return renderPart == RenderPart.HOST_ONLY
-                    ? Collections.<BakedQuad>emptyList() : plantModel.getQuads(state, side, rand);
+                    ? Collections.<BakedQuad>emptyList()
+                    : withoutNullQuads(state, side, plantModel.getQuads(state, side, rand));
         }
 
         List<BakedQuad> quads = new ArrayList<>();
         if (renderPart != RenderPart.HOST_ONLY && side != null) {
-            quads.addAll(getWaterQuads(state).get(side));
+            quads.addAll(withoutNullQuads(state, side, getWaterQuads(state).get(side)));
         }
         if (renderPart != RenderPart.FLUID_ONLY
                 && state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) {
-            quads.addAll(plantModel.getQuads(state, side, rand));
+            quads.addAll(withoutNullQuads(state, side,
+                    plantModel.getQuads(state, side, rand)));
         }
         return quads;
+    }
+
+    private List<BakedQuad> withoutNullQuads(IBlockState state, @Nullable EnumFacing side,
+            @Nullable List<BakedQuad> source) {
+        if (source == null || source.isEmpty()) {
+            return Collections.emptyList();
+        }
+        boolean hasNull = false;
+        for (BakedQuad quad : source) {
+            if (quad == null) {
+                hasNull = true;
+                break;
+            }
+        }
+        if (!hasNull) {
+            return source;
+        }
+
+        String warningKey = plantModel.getClass().getName() + '|' + state + '|' + side;
+        if (NULL_QUAD_WARNINGS.putIfAbsent(warningKey, Boolean.TRUE) == null) {
+            LogManager.getLogger("Waterlogged").warn(
+                    "Filtered null baked quads from {} for state {} on face {}",
+                    plantModel.getClass().getName(), state, side);
+        }
+        List<BakedQuad> filtered = new ArrayList<>(source.size());
+        for (BakedQuad quad : source) {
+            if (quad != null) {
+                filtered.add(quad);
+            }
+        }
+        return filtered;
     }
 
     @Override

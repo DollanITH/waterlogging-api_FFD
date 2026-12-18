@@ -44,12 +44,15 @@ import dev.dollanith.waterlogged.common.WaterloggedConfig;
 import dev.dollanith.waterlogged.common.block.WaterloggedPlantFluid;
 import dev.dollanith.waterlogged.common.fluid.FFDFluidloggedData;
 import dev.dollanith.waterlogged.common.fluid.FFDStoredFluidStates;
+import dev.dollanith.waterlogged.common.block.WaterloggedPlantFluid;
 
 public final class WaterloggedBlockApi {
     /** Shared with the api artifact so integrations can build their own containers with the same instance. */
     public static final PropertyBool UNIVERSAL_WATERLOGGED =
             WaterloggedApi.UNIVERSAL_WATERLOGGED;
     private static final Set<Block> RENDERED_BLOCKS =
+            Collections.newSetFromMap(new IdentityHashMap<Block, Boolean>());
+    private static final Set<Block> INJECTED_WATERLOGGED_BLOCKS =
             Collections.newSetFromMap(new IdentityHashMap<Block, Boolean>());
     private static final Set<Block> WATER_COLOR_BLOCKS =
             Collections.newSetFromMap(new IdentityHashMap<Block, Boolean>());
@@ -142,12 +145,16 @@ public final class WaterloggedBlockApi {
         return new ArrayList<>(WATER_COLOR_BLOCKS);
     }
 
+    public static synchronized boolean isExplicitlyRenderedModel(ResourceLocation model) {
+        return model != null && RENDERED_MODELS.contains(new ResourceLocation(
+                model.getNamespace(), model.getPath()));
+    }
+
     public static synchronized boolean isRenderedModel(ResourceLocation model) {
         if (model == null) {
             return false;
         }
-        if (RENDERED_MODELS.contains(new ResourceLocation(
-                model.getNamespace(), model.getPath()))) {
+        if (isExplicitlyRenderedModel(model)) {
             return true;
         }
         for (Block block : RENDERED_BLOCKS) {
@@ -169,15 +176,19 @@ public final class WaterloggedBlockApi {
         if (state == null) {
             return false;
         }
-        if (!state.getProperties().containsKey(UNIVERSAL_WATERLOGGED)) {
-            return false;
-        }
+        boolean hasNamedProperty = false;
         for (IProperty<?> property : state.getPropertyKeys()) {
             if (property == UNIVERSAL_WATERLOGGED) {
                 return true;
             }
+            if ("waterlogged".equals(property.getName())) {
+                hasNamedProperty = true;
+            }
         }
-        return false;
+        if (!hasNamedProperty) return false;
+        synchronized (INJECTED_WATERLOGGED_BLOCKS) {
+            return INJECTED_WATERLOGGED_BLOCKS.contains(state.getBlock());
+        }
     }
 
     /**
@@ -211,6 +222,9 @@ public final class WaterloggedBlockApi {
         }
         IProperty<?>[] expanded = java.util.Arrays.copyOf(properties, properties.length + 1);
         expanded[properties.length] = UNIVERSAL_WATERLOGGED;
+        synchronized (INJECTED_WATERLOGGED_BLOCKS) {
+            INJECTED_WATERLOGGED_BLOCKS.add(block);
+        }
         return expanded;
     }
 
@@ -652,6 +666,7 @@ public final class WaterloggedBlockApi {
             if (!world.isRemote) {
                 world.notifyNeighborsOfStateChange(pos, current.getBlock(), false);
             }
+            refreshAdjacentFluidUpdates(world, pos);
             return true;
         }
         // Defer client, neighbor, and observer notifications until both the
@@ -667,11 +682,40 @@ public final class WaterloggedBlockApi {
             world.notifyBlockUpdate(pos, current, dryState, 3);
             world.notifyNeighborsOfStateChange(pos, dryState.getBlock(), true);
         }
+        refreshAdjacentFluidUpdates(world, pos);
         FFDStoredFluidStates.sync(world, pos);
         if (!world.isRemote) {
             world.getChunk(pos).markDirty();
         }
         return true;
+    }
+
+    /**
+     * A bucket removes a contained source without replacing the host by air.
+     * Vanilla's neighbor callback is enough for static liquid in most cases,
+     * but a flowing-liquid neighbor also needs a scheduled tick to recalculate
+     * its level after the source record disappears. Keep this after the host
+     * and both side records have been committed so the tick cannot observe a
+     * stale waterlogged state.
+     */
+    private static void refreshAdjacentFluidUpdates(World world, BlockPos pos) {
+        for (EnumFacing side : EnumFacing.VALUES) {
+            BlockPos neighbor = pos.offset(side);
+            IBlockState neighborState = world.getBlockState(neighbor);
+            Fluid fluid = getFluidForBlock(neighborState.getBlock());
+            boolean neighboringHost = fluid == null && isWaterlogged(world, neighbor);
+            if (neighboringHost) fluid = getContainedFluid(world, neighbor);
+            if (fluid != null) {
+                world.notifyNeighborsOfStateChange(neighbor, neighborState.getBlock(), false);
+                if (!world.isRemote && !neighboringHost && (fluid == FluidRegistry.WATER || fluid == FluidRegistry.LAVA)) {
+                    Block flowing = fluid == FluidRegistry.WATER ? Blocks.FLOWING_WATER : Blocks.FLOWING_LAVA;
+                    flowing.updateTick(world, neighbor, neighborState, world.rand);
+                } else {
+                    world.scheduleUpdate(neighbor, neighborState.getBlock(), fluidTickRate(world, fluid));
+                }
+            }
+        }
+        world.markBlockRangeForRenderUpdate(pos.add(-1, -1, -1), pos.add(1, 1, 1));
     }
 
     /** Match the upstream removal path: harvest the host first, then replace

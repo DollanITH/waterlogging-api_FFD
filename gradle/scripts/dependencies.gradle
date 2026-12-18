@@ -4,9 +4,21 @@ repositories {
         name = 'LocalRuntimeVerification'
         url = uri("${rootProject.projectDir}/run/local-maven")
     }
-    // Central artifacts come from Aliyun's mirror and everything else from the jsdu mirror that also backs
-    // repo.cleanroommc.com (forge, mcp and Outlands' releases are all proxied there). Both are moved to the front after
-    // this block, because the Unimined plugin appends its own repositories while `unimined.minecraft {}` is evaluated.
+    maven {
+        name = 'CleanroomLoader'
+        url = uri('https://maven.cleanroommc.com/')
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'UniminedMinecraftLocalCache'
+                url = uri("${gradle.gradleUserHomeDir}/caches/unimined/maven")
+            }
+        }
+        filter { includeGroup('net.minecraft') }
+    }
+    // Central dependencies use Aliyun. Cleanroom has its own Maven, while Outlands remains a fallback for the
+    // preserved Outlands build profile. These repositories are ordered before Unimined adds its defaults.
     maven {
         name = 'CentralMirror'
         url = 'https://maven.aliyun.com/repository/central/'
@@ -14,6 +26,10 @@ repositories {
     maven {
         name = 'OutlandsMirror'
         url = 'https://nexus.jsdu.cn/repository/'
+    }
+    maven {
+        name = 'CleanroomMaven'
+        url = 'https://maven.cleanroommc.com/'
     }
     maven {
         name = 'CurseMaven'
@@ -27,16 +43,19 @@ repositories {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
     }
-    repositories {
-        maven {
-            name = 'DollanWorldEdit'
-            url = 'https://jhxiaochen.github.io/my-maven/'
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'DollanWorldEdit'
+                url = 'https://jhxiaochen.github.io/my-maven/'
+            }
         }
+        filter { includeGroup('dev.xy177.worldedit') }
     }
     mavenCentral()
 
     // Repository order is declaration order in Gradle, and the mirrors are declared before the plugin adds its own.
-    ['CentralMirror', 'OutlandsMirror'].reverseEach { name ->
+    ['CentralMirror', 'CleanroomMaven', 'OutlandsMirror'].reverseEach { name ->
         def mirror = repositories.findByName(name)
         repositories.remove(mirror)
         repositories.addFirst(mirror)

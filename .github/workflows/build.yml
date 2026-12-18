@@ -25,10 +25,10 @@ jobs:
       name: Set up Gradle
     - name: Add permission
       run: chmod +x ./gradlew
-    - name: Execute Gradle build
-      run: ./gradlew build
+    - name: Execute Cleanroom build
+      run: ./gradlew cleanroomJar
         
     - name: Upload a Build Artifact
       uses: actions/upload-artifact@v7
       with:
-        path: build/libs
+        path: build/cleanroom/libs-cleanroom

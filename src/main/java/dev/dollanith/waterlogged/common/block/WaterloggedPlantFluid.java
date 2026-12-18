@@ -656,6 +656,15 @@ public final class WaterloggedPlantFluid {
         }
     }
 
+    /** Recompute a contained-fluid host immediately after a neighboring source changes. */
+    public static void refreshContainedFluid(World world, BlockPos pos) {
+        if (world == null || world.isRemote || pos == null) return;
+        IBlockState state = world.getBlockState(pos);
+        if (WaterloggedBlockApi.isWaterlogged(world, pos)) {
+            updateTick(world, pos, state);
+        }
+    }
+
     public static void updateTick(World world, BlockPos pos, IBlockState state) {
         if (world.isRemote || !world.isAreaLoaded(pos, 4)) {
             return;

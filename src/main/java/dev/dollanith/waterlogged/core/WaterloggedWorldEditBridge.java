@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** Runtime-only bridge used by the optional WorldEdit transformer. */
+/** Runtime-only bridge used by the mandatory Foundation WorldEdit transformer. */
 public final class WaterloggedWorldEditBridge {
     private static final ThreadLocal<Pending> PENDING = new ThreadLocal<>();
     private static final ThreadLocal<BlockPos> DIRECT_WRITE = new ThreadLocal<>();
@@ -153,7 +153,7 @@ public final class WaterloggedWorldEditBridge {
         }
     }
 
-    /** Add optional Waterlogged metadata to WorldEdit's MCEdit schematic NBT. */
+    /** Add Waterlogged metadata to WorldEdit's MCEdit schematic NBT. */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void writeSchematic(Object clipboard, Object schematicValues) {
         if (!(schematicValues instanceof Map)) return;
@@ -217,7 +217,7 @@ public final class WaterloggedWorldEditBridge {
         }
     }
 
-    /** Restore optional Waterlogged metadata from a WorldEdit schematic clipboard. */
+    /** Restore Waterlogged metadata from a WorldEdit schematic clipboard. */
     @SuppressWarnings("unchecked")
     public static void readSchematic(Object clipboard, Object schematicTag) {
         try {
@@ -362,7 +362,7 @@ public final class WaterloggedWorldEditBridge {
                     + " storedState=" + FFDStoredFluidStates.get(world, target));
         } catch (Throwable error) {
             log("deferred contained-fluid copy failed target=" + target + " error=" + error);
-            // WorldEdit is optional; a reflection mismatch must never break block writes.
+            // A reflection mismatch must never break a WorldEdit block write.
         }
     }
 

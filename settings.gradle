@@ -1,9 +1,5 @@
 pluginManagement {
     repositories {
-        maven {
-            name = 'Outlands'
-            url = 'https://maven.outlands.top/releases/'
-        }
         gradlePluginPortal() {
             content {
                 excludeGroup('org.apache.logging.log4j')
@@ -26,13 +22,11 @@ pluginManagement {
         maven {
             url = 'https://maven.wagyourtail.xyz/snapshots'
         }
-
-        // Kept last on purpose: the mirror answers 502 for paths no upstream has (the plugin markers' jars never exist),
-        // and a single 5xx makes Gradle disable a repository for the rest of the build. Last place means every real
-        // plugin artifact is already resolved from the hosts above, so a 502 here cannot take the build down.
-        maven {
-            name = 'OutlandsMirror'
-            url = 'https://nexus.jsdu.cn/repository/'
+        if (System.getenv('WATERLOGGED_PROFILE') == 'outlands') {
+            maven {
+                name = 'Outlands'
+                url = 'https://maven.outlands.top/releases/'
+            }
         }
     }
 }
@@ -47,3 +41,8 @@ plugins {
 rootProject.name = rootProject.projectDir.getName()
 
 include 'api'
+
+if (System.getenv('WATERLOGGED_PROFILE') == 'outlands') {
+    rootProject.buildFileName = 'build-outlands.gradle'
+    project(':api').buildFileName = 'build-outlands.gradle'
+}

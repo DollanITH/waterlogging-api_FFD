@@ -1,6 +1,7 @@
 package dev.dollanith.waterlogged.mixin;
 
 import dev.dollanith.waterlogged.api.WaterloggedBlockApi;
+import dev.dollanith.waterlogged.client.model.WaterloggedModelWrapperCache;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.BlockModelShapes;
 import net.minecraft.client.renderer.block.model.IBakedModel;
@@ -10,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Wet states share the host's dry model, including its destruction sprite. */
+/** Wet states use a wrapped view of the host's dry model, including its destruction sprite. */
 @Mixin(BlockModelShapes.class)
 public abstract class BlockModelShapesMixin {
     @Inject(method = "getModelForState", at = @At("HEAD"), cancellable = true)
@@ -28,7 +29,7 @@ public abstract class BlockModelShapesMixin {
                     model = shapes.getModelManager().getModel(location);
                 }
             }
-            result.setReturnValue(model);
+            result.setReturnValue(WaterloggedModelWrapperCache.wrap(model));
         }
     }
 }

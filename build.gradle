@@ -4,7 +4,7 @@ plugins {
     id 'maven-publish'
     id 'com.gradleup.shadow' version '9.6.1'
     id 'org.jetbrains.gradle.plugin.idea-ext' version '1.4.1'
-    id 'top.outlands.unimined' version '1.4.47'
+    id 'xyz.wagyourtail.unimined' version '1.4.37-kappa'
     id 'net.kyori.blossom' version '2.2.0'
 }
 
@@ -22,6 +22,7 @@ ext {
 def accessTransformerLocations = access_transformer_locations.trim().split('\\s+').findAll { !it.isBlank() }
 
 version = mod_version
+layout.buildDirectory.set(layout.projectDirectory.dir('build/cleanroom'))
 group = root_package
 
 base {
@@ -64,6 +65,37 @@ repositories {
 
 def remapTaskName = enable_shadow.toBoolean() ? "remapShadowJar" : "remapJar"
 
+// Cleanroom's deobfuscated runtime resolves Mixin targets by their MCP names.
+// The ordinary remapJar is retained for other loaders, while this artifact
+// keeps the MCP classes and the no-refmap dev layout that Cleanroom loads.
+tasks.register("cleanroomJar", Copy) {
+    dependsOn(tasks.named("jar"))
+    from(tasks.named("jar").flatMap { it.archiveFile })
+    into(layout.buildDirectory.dir("libs-cleanroom"))
+    rename { "${mod_id}-${version}-cleanroom.jar" }
+}
+
+tasks.register("cleanroomPublicationJar", Jar) {
+    dependsOn(tasks.named("jar"))
+    archiveBaseName = mod_id
+    archiveVersion = version
+    archiveClassifier = "cleanroom"
+    from(tasks.named("jar").map { zipTree(it.archiveFile) })
+}
+
+def waterloggedManifestAttributes = [
+        'MixinConfigs': "${mod_id}.mixin.json"
+]
+if (is_coremod.toBoolean()) {
+    waterloggedManifestAttributes['FMLCorePlugin'] = coremod_plugin_class_name
+    if (coremod_includes_mod.toBoolean()) {
+        waterloggedManifestAttributes['FMLCorePluginContainsFMLMod'] = 'true'
+    }
+}
+if (use_access_transformer.toBoolean()) {
+    waterloggedManifestAttributes['FMLAT'] = accessTransformerLocations.join(' ')
+}
+
 //noinspection GroovyAssignabilityCheck
 unimined.minecraft {
     version "1.12.2"
@@ -72,34 +104,16 @@ unimined.minecraft {
         mcp("stable", "39-1.12")
     }
 
-    outlands {
+    cleanroom {
         if (use_access_transformer.toBoolean()) {
             // A development run applies one access transformer - Unimined rewrites Minecraft against it - while the jar
             // can carry several. A second location therefore widens classes only in the built mod.
             accessTransformer "src/main/resources/${accessTransformerLocations[0]}"
         }
-        // The jar-level facts live in the mcmod.info `jar` section, not in the manifest. Every value here comes from a
-        // build property, which is why it belongs to the build: keeping it in a metadata file would mean two places to
-        // keep in step.
-        jarMetadata {
-            license mod_license
-            if (is_coremod.toBoolean()) {
-                coreMod coremod_plugin_class_name
-                alsoMod coremod_includes_mod.toBoolean()
-            }
-            if (use_access_transformer.toBoolean()) {
-                at(*accessTransformerLocations)
-            }
-        }
-        loader "2026.11.14"
+        loader(cleanroom_loader_version)
+        runs.auth.username = minecraft_username
         runs.all {
-            systemProperty("outlands.dev.mixin", "${mod_id}.mixin.json")
-            args += [
-                    '--assetsDir', unimined.globalCache.resolve('assets').toString(),
-                    '--assetIndex', '1.12',
-                    '--username', minecraft_username,
-                    '--accessToken', '0'
-            ]
+            systemProperty("crl.dev.mixin", "${mod_id}.mixin.json")
             def extraArgs = extra_jvm_args
             if (extraArgs != null && !extraArgs.trim().isEmpty()) {
                 jvmArgs += extraArgs.split { "\\s+" }.toList()
@@ -145,6 +159,43 @@ dependencies {
     }
 }
 
+
+def generatedCleanroomResources = layout.buildDirectory.dir('generated/cleanroom-resources')
+def generateCleanroomModInfo = tasks.register('generateCleanroomModInfo') {
+    def output = generatedCleanroomResources.map { it.file('mcmod.info') }
+    outputs.file(output)
+    doLast {
+        def authors = mod_authors.toString().split(',').findAll { !it.isBlank() }
+                .collect { it.strip() }
+        def metadata = [
+                modid: mod_id,
+                name: mod_name,
+                version: mod_version,
+                mcversion: '1.12.2',
+                description: mod_description,
+                authorList: authors,
+                credits: mod_credits,
+                url: mod_url,
+                updateJSON: mod_update_json,
+                logoFile: mod_logo_path,
+                modProperties: [issueTrackerUrl: mod_issue_tracker]
+        ]
+        def file = output.get().asFile
+        file.parentFile.mkdirs()
+        file.setText(groovy.json.JsonOutput.prettyPrint(
+                groovy.json.JsonOutput.toJson([modList: [metadata]])), 'UTF-8')
+    }
+}
+tasks.named('processResources').configure {
+    dependsOn(generateCleanroomModInfo)
+    inputs.file(generatedCleanroomResources.map { it.file('mcmod.info') })
+    doLast {
+        def generated = generatedCleanroomResources.get().file('mcmod.info').asFile.toPath()
+        def destination = destinationDir.toPath().resolve('mcmod.info')
+        java.nio.file.Files.copy(generated, destination,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
 processResources {
     // The loader opens an access transformer as `META-INF/<declared path>`, so the declared location decides where the
     // file lands: a name pattern (`_at.cfg`) would stop matching the moment someone sets a custom location, and the jar
@@ -229,6 +280,9 @@ compileJava {
 jar {
     archiveClassifier = 'dev'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(waterloggedManifestAttributes)
+    }
     dependsOn(':api:jar')
     from({ zipTree(project(':api').tasks.named('jar').get().archiveFile.get().asFile) })
     finalizedBy(tasks.named(remapTaskName).get())
@@ -248,6 +302,9 @@ shadowJar {
     //noinspection GroovyAssignabilityCheck,GroovyAccessibility
     configurations = [project.configurations.shadow]
     archiveClassifier = "shadow"
+    manifest {
+        attributes(waterloggedManifestAttributes)
+    }
 }
 
 compileTestJava {

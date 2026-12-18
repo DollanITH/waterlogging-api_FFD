@@ -20,9 +20,16 @@ publishing {
             artifactId = mod_id
             version = project.version
             artifact(tasks.named(enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar'))
+            artifact(tasks.named('cleanroomPublicationJar')) { classifier = 'cleanroom' }
             if (generate_sources_jar.toBoolean()) {
                 artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
             }
+        }
+        cleanroom(MavenPublication) {
+            groupId = root_package
+            artifactId = "${mod_id}-cleanroom"
+            version = project.version
+            artifact(tasks.named('cleanroomPublicationJar'))
         }
     }
 }
