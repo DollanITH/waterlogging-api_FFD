@@ -96,6 +96,14 @@ if (use_access_transformer.toBoolean()) {
     waterloggedManifestAttributes['FMLAT'] = accessTransformerLocations.join(' ')
 }
 
+// Copying the development JAR with zipTree drops the source JAR's manifest. Reapply the
+// loader entry points so the published Cleanroom artifact remains a complete Forge mod.
+tasks.named("cleanroomPublicationJar").configure {
+    manifest {
+        attributes(waterloggedManifestAttributes)
+    }
+}
+
 //noinspection GroovyAssignabilityCheck
 unimined.minecraft {
     version "1.12.2"

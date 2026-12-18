@@ -30,6 +30,9 @@ publishing {
             artifactId = "${mod_id}-cleanroom"
             version = project.version
             artifact(tasks.named('cleanroomPublicationJar'))
+            if (generate_sources_jar.toBoolean()) {
+                artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
+            }
         }
     }
 }
