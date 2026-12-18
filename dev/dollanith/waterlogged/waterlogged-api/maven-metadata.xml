@@ -3,11 +3,11 @@
   <groupId>dev.dollanith.waterlogged</groupId>
   <artifactId>waterlogged-api</artifactId>
   <versioning>
-    <latest>0.1.5-beta</latest>
-    <release>0.1.5-beta</release>
+    <latest>0.1.6-beta</latest>
+    <release>0.1.6-beta</release>
     <versions>
-      <version>0.1.5-beta</version>
+      <version>0.1.6-beta</version>
     </versions>
-    <lastUpdated>20261214133127</lastUpdated>
+    <lastUpdated>20261218154450</lastUpdated>
   </versioning>
 </metadata>
