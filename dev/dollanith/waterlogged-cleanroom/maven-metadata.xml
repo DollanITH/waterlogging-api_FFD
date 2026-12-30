@@ -3,12 +3,13 @@
   <groupId>dev.dollanith</groupId>
   <artifactId>waterlogged-cleanroom</artifactId>
   <versioning>
-    <latest>0.1.8-beta</latest>
-    <release>0.1.8-beta</release>
+    <latest>0.1.9-beta</latest>
+    <release>0.1.9-beta</release>
     <versions>
       <version>0.1.6-beta</version>
       <version>0.1.8-beta</version>
+      <version>0.1.9-beta</version>
     </versions>
-    <lastUpdated>20261230141721</lastUpdated>
+    <lastUpdated>20261230163830</lastUpdated>
   </versioning>
 </metadata>
