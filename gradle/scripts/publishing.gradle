@@ -17,21 +17,28 @@ publishing {
     publications {
         waterlogged(MavenPublication) {
             groupId = root_package
-            artifactId = mod_id
+            artifactId = System.getenv('WATERLOGGED_PROFILE') == 'outlands' ? "${mod_id}-outlands" : mod_id
             version = project.version
             artifact(tasks.named(enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar'))
-            artifact(tasks.named('cleanroomPublicationJar')) { classifier = 'cleanroom' }
+            if (tasks.findByName('cleanroomPublicationJar') != null) {
+                artifact(tasks.named('cleanroomPublicationJar')) { classifier = 'cleanroom' }
+            }
             if (generate_sources_jar.toBoolean()) {
                 artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
             }
         }
-        cleanroom(MavenPublication) {
-            groupId = root_package
-            artifactId = "${mod_id}-cleanroom"
-            version = project.version
-            artifact(tasks.named('cleanroomPublicationJar'))
-            if (generate_sources_jar.toBoolean()) {
-                artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
+        if (tasks.findByName('cleanroomPublicationJar') != null) {
+            cleanroom(MavenPublication) {
+                groupId = root_package
+                artifactId = "${mod_id}-cleanroom"
+                version = project.version
+                artifact(tasks.named('cleanroomPublicationJar'))
+                // Same Cleanroom build, explicitly mapped for SRG production loaders.
+                // Keep the existing MCP :cleanroom classifier compatible.
+                artifact(tasks.named(enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar')) { classifier = 'runtime' }
+                if (generate_sources_jar.toBoolean()) {
+                    artifact(tasks.named('sourcesJar')) { classifier = 'sources' }
+                }
             }
         }
     }

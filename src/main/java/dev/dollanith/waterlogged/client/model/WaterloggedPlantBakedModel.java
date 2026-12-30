@@ -126,8 +126,8 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
         BlockRenderLayer layer = MinecraftForgeClient.getRenderLayer();
         if (renderPart == RenderPart.FLUID_ONLY) {
             if (layer != BlockRenderLayer.TRANSLUCENT || state == null || !containsWater(state)
-                    || side == null) return Collections.emptyList();
-            return withoutNullQuads(state, side, getWaterQuads(state).get(side));
+                    || side != null) return Collections.emptyList();
+            return getUnculledWaterQuads(state);
         }
         if (state == null || layer != BlockRenderLayer.TRANSLUCENT || !containsWater(state)) {
             return renderPart == RenderPart.HOST_ONLY
@@ -136,13 +136,25 @@ public final class WaterloggedPlantBakedModel implements IBakedModel {
         }
 
         List<BakedQuad> quads = new ArrayList<>();
-        if (renderPart != RenderPart.HOST_ONLY && side != null) {
-            quads.addAll(withoutNullQuads(state, side, getWaterQuads(state).get(side)));
+        if (renderPart != RenderPart.HOST_ONLY && side == null) {
+            quads.addAll(getUnculledWaterQuads(state));
         }
         if (renderPart != RenderPart.FLUID_ONLY
                 && state.getBlock().getRenderLayer() == BlockRenderLayer.TRANSLUCENT) {
             quads.addAll(withoutNullQuads(state, side,
                     plantModel.getQuads(state, side, rand)));
+        }
+        return quads;
+    }
+
+    private List<BakedQuad> getUnculledWaterQuads(IBlockState state) {
+        // Fluid faces can lie inside the host block. Vanilla's face buckets
+        // cull against the whole neighbor and would discard these cavity faces.
+        // createWaterQuads already applies the fluid's segment-level visibility.
+        List<BakedQuad> quads = new ArrayList<>();
+        Map<EnumFacing, List<BakedQuad>> faces = getWaterQuads(state);
+        for (EnumFacing face : EnumFacing.values()) {
+            quads.addAll(withoutNullQuads(state, face, faces.get(face)));
         }
         return quads;
     }

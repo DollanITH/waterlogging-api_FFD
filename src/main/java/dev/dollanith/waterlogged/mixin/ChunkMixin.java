@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Chunk.class)
+// Apply after Sponge's priority-1000 overwrite so both state callbacks survive.
+@Mixin(value = Chunk.class, priority = 1100)
 public abstract class ChunkMixin {
     @Inject(method = "setBlockState",
             at = @At(value = "INVOKE",

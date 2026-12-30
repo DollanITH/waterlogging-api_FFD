@@ -27,7 +27,7 @@ group = root_package
 layout.buildDirectory.set(layout.projectDirectory.dir('build/outlands'))
 
 base {
-    archivesName = mod_id
+    archivesName = "${mod_id}-outlands"
 }
 
 java {
@@ -103,7 +103,7 @@ unimined.minecraft {
                 at(*accessTransformerLocations)
             }
         }
-        loader "2026.11.14"
+        loader "0.14.0"
         runs.all {
             systemProperty("outlands.dev.mixin", "${mod_id}.mixin.json")
             args += [
@@ -290,3 +290,5 @@ tasks.withType(JavaCompile).configureEach {
 
 apply from: 'gradle/scripts/publishing.gradle'
 apply from: 'gradle/scripts/extra.gradle'
+
+apply from: 'gradle/scripts/runtime-verification.gradle'

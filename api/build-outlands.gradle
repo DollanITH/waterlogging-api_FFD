@@ -25,7 +25,7 @@ tasks.withType(JavaCompile).configureEach {
 unimined.minecraft {
     version '1.12.2'
     mappings { mcp('stable', '39-1.12') }
-    outlands { loader '2026.11.11' }
+    outlands { loader '0.14.0' }
     runs { off = true }
     defaultRemapJar = false
     remap(tasks.named('jar').get()) { }

@@ -626,6 +626,9 @@ public final class WaterloggedBlockApi {
             return true;
         }
         world.scheduleUpdate(pos, wetState.getBlock(), fluidTickRate(world, fluid));
+        // Sponge's deferred tracked write may suppress vanilla neighbor dispatch.
+        // Queue candidate dry hosts only after this source and both records commit.
+        for (EnumFacing side : EnumFacing.values()) afterNeighborChanged(world, pos.offset(side));
         return true;
     }
 
@@ -789,6 +792,23 @@ public final class WaterloggedBlockApi {
             }
         }
         block.updateTick(world, pos, state, random);
+        afterBlockTick(world, pos);
+    }
+
+    /** WorldServer's Sponge override does not execute World.neighborChanged hooks. */
+    public static void afterNeighborChanged(World world, BlockPos pos) {
+        if (world.isRemote || !world.isBlockLoaded(pos)) return;
+        IBlockState state = world.getBlockState(pos);
+        onNeighborChanged(world, pos, state.getBlock());
+        Fluid fluid = getFluidForBlock(state.getBlock());
+        if (fluid != null && !isWaterlogged(world, pos)) {
+            world.scheduleUpdate(pos, state.getBlock(), fluidTickRate(world, fluid));
+        }
+    }
+
+    /** Also called after Sponge's native tracked scheduled tick. */
+    public static void afterBlockTick(World world, BlockPos pos) {
+        if (world.isRemote) return;
         IBlockState current = world.getBlockState(pos);
         if (isWaterlogged(world, pos)
                 || WaterloggedPlantFluid.hasTwoAdjacentWaterSources(world, pos)) {

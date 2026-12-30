@@ -123,6 +123,10 @@ public final class FFDStoredFluidStates {
 
     public static IBlockState changed(IBlockState old, Chunk chunk, BlockPos pos, IBlockState next) {
         if (RESTORING.contains(chunk)) return old;
+        if (chunk.getWorld().isRemote) {
+            if (!WaterloggedBlockApi.isInternalStateWrite()) reconcileClientHost(chunk.getWorld(), pos);
+            return old;
+        }
         // Only the server can decide that contained fluid was removed. A
         // client chunk/block palette update may be stale or arrive out of
         // order with the stored-fluid packet; clearing here loses the wet
@@ -171,6 +175,23 @@ public final class FFDStoredFluidStates {
                             WaterloggedBlockApi.getFluidForBlock(old.getBlock())));
         }
         return old;
+    }
+
+    /** Vanilla interaction corrections may resend the host's lossy legacy metadata long after
+     * the chunk side-state packet. Reapply only the last server-authorized wet bit, never
+     * create a host, a fluid record, or restore a different block. */
+    public static synchronized void reconcileClientHost(World world, BlockPos pos) {
+        if (!world.isRemote || WaterloggedBlockApi.isInternalStateWrite()) return;
+        Map<Long, Map<Long, NBTTagCompound>> chunks = DATA.get(world);
+        Map<Long, NBTTagCompound> entries = chunks == null ? null : chunks.get(key(pos.getX() >> 4, pos.getZ() >> 4));
+        NBTTagCompound entry = entries == null ? null : entries.get(pos.toLong());
+        IBlockState saved = entry == null ? null : readWetHostState(entry);
+        IBlockState live = world.getBlockState(pos);
+        if (saved == null || saved.getBlock() != live.getBlock()) return;
+        IBlockState wet = WaterloggedBlockApi.withWaterlogged(live, true);
+        if (wet == null || wet.equals(live)) return;
+        WaterloggedBlockApi.setBlockStateWithoutWaterloggingHook(world, pos, wet, 2);
+        world.markBlockRangeForRenderUpdate(pos, pos);
     }
 
     static boolean shouldRejectDryHostRecord(boolean remote, boolean listedHost,

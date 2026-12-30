@@ -47,6 +47,13 @@ public class WaterloggedMixinConfigPlugin implements IMixinConfigPlugin {
      */
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".mixin.ChunkMixin")) {
+            // Sponge's wrapper delegates to its bridge; only the bridge hook should run.
+            return !Launch.classLoader.isClassExist("org.spongepowered.common.event.tracking.PhaseTracker");
+        }
+        if (mixinClassName.contains(".mixin.sponge.")) {
+            return Launch.classLoader.isClassExist("org.spongepowered.common.event.tracking.PhaseTracker");
+        }
         if (mixinClassName.endsWith(".actinium.ActiniumFluidTintMixin")
                 || mixinClassName.endsWith(".actinium.ActiniumTerrainFluidModelMixin")) {
             return Launch.classLoader.isClassExist("com.dhj.actinium.render.terrain.compile.pipeline.VintageBlockRenderer");
@@ -115,6 +122,9 @@ public class WaterloggedMixinConfigPlugin implements IMixinConfigPlugin {
      */
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-
+        if (mixinClassName.endsWith(".sponge.SpongeWorldServerMixin")) {
+            int count = dev.dollanith.waterlogged.core.SpongeScheduledTickCompatibility.apply(targetClass);
+            System.out.println("[Waterlogged] Preserved Sponge tick tracking with " + count + " contained-fluid callbacks");
+        }
     }
 }

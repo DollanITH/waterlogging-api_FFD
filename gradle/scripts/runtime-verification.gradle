@@ -1,0 +1,16 @@
+// Check the shipped SRG artifact rather than only development classes.
+sourceSets {
+    buildCheck { compileClasspath += sourceSets.main.compileClasspath }
+}
+def runtimeRemapTask = enable_shadow.toBoolean() ? 'remapShadowJar' : 'remapJar'
+tasks.register('verifyRuntimeJar', JavaExec) {
+    dependsOn tasks.named(runtimeRemapTask), tasks.named('buildCheckClasses')
+    classpath = sourceSets.buildCheck.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'dev.dollanith.waterlogged.build.VerifyOutlandsJar'
+    doFirst { args = [tasks.named(runtimeRemapTask).get().archiveFile.get().asFile.absolutePath] }
+}
+tasks.named('check') { dependsOn 'verifyRuntimeJar' }
+tasks.matching { it.name == 'publishWaterloggedPublicationToPagesRepository'
+        || it.name == 'publishCleanroomPublicationToPagesRepository' }.configureEach {
+    dependsOn 'verifyRuntimeJar'
+}

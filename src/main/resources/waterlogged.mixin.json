@@ -19,6 +19,8 @@
     "ItemShearsMixin",
     "WorldMixin",
     "WorldServerMixin",
+    "sponge.SpongeWorldServerMixin",
+    "sponge.SpongeChunkMixin",
     "futuremc.MixinBlockWall"
   ],
   "client": [
