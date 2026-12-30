@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <metadata>
   <groupId>dev.dollanith</groupId>
   <artifactId>waterlogged-cleanroom</artifactId>
@@ -11,6 +11,6 @@
       <version>0.1.9-beta</version>
       <version>0.1.10-beta</version>
     </versions>
-    <lastUpdated>20261230175105</lastUpdated>
+    <lastUpdated>20261230195220</lastUpdated>
   </versioning>
 </metadata>
