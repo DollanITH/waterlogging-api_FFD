@@ -435,10 +435,22 @@ public final class WaterloggedPlantFluid {
     }
 
     private static boolean isNonstandardSingleSlabState(IBlockState state) {
-        return state.getBlock() instanceof BlockSlab
-                && !((BlockSlab) state.getBlock()).isDouble()
-                && (!state.getPropertyKeys().contains(BlockSlab.HALF)
-                    || !state.getProperties().containsKey(BlockSlab.HALF));
+        if (state == null) return false;
+        if (state.getBlock() instanceof BlockSlab) {
+            return !((BlockSlab) state.getBlock()).isDouble()
+                    && (!state.getPropertyKeys().contains(BlockSlab.HALF)
+                        || !state.getProperties().containsKey(BlockSlab.HALF));
+        }
+        // FutureMC's FSlabBlock is a plain Block with a `type` property
+        // (bottom/top/double), restored by the DollanCustomized mixin.
+        for (IProperty<?> property : state.getPropertyKeys()) {
+            if (!"type".equals(property.getName())) continue;
+            Comparable<?> value = state.getProperties().get(property);
+            String name = value instanceof IStringSerializable
+                    ? ((IStringSerializable) value).getName() : String.valueOf(value);
+            return "bottom".equalsIgnoreCase(name) || "top".equalsIgnoreCase(name);
+        }
+        return false;
     }
 
     private static boolean isMissingPropertyLookup(IllegalArgumentException exception) {
@@ -461,7 +473,7 @@ public final class WaterloggedPlantFluid {
 
     /** Horizontal fluid cavity in four half-block columns. Bit 4 marks the lower vertical half. */
     public static int getFluidCavityMask(IBlockState state) {
-        if (state.getBlock() instanceof BlockSlab && !((BlockSlab) state.getBlock()).isDouble()) {
+        if (isSingleSlabState(state)) {
             return isTopSlab(state) ? 31 : 15;
         }
         if (!(state.getBlock() instanceof BlockStairs)) return 0;
@@ -476,6 +488,21 @@ public final class WaterloggedPlantFluid {
         }
         return (15 ^ solid)
                 | (state.getValue(BlockStairs.HALF) == BlockStairs.EnumHalf.TOP ? 16 : 0);
+    }
+
+    private static boolean isSingleSlabState(IBlockState state) {
+        if (state == null) return false;
+        if (state.getBlock() instanceof BlockSlab) {
+            return !((BlockSlab) state.getBlock()).isDouble();
+        }
+        for (IProperty<?> property : state.getPropertyKeys()) {
+            if (!"type".equals(property.getName())) continue;
+            Comparable<?> value = state.getProperties().get(property);
+            String name = value instanceof IStringSerializable
+                    ? ((IStringSerializable) value).getName() : String.valueOf(value);
+            return "bottom".equalsIgnoreCase(name) || "top".equalsIgnoreCase(name);
+        }
+        return false;
     }
 
     /** Four-bit side profile. Each row is one vertical half and each bit is one side segment. */

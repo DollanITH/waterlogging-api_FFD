@@ -172,6 +172,18 @@ def generatedCleanroomResources = layout.buildDirectory.dir('generated/cleanroom
 def generateCleanroomModInfo = tasks.register('generateCleanroomModInfo') {
     def output = generatedCleanroomResources.map { it.file('mcmod.info') }
     outputs.file(output)
+    inputs.properties(
+            mod_id: mod_id,
+            mod_name: mod_name,
+            mod_version: mod_version,
+            mod_description: mod_description,
+            mod_authors: mod_authors,
+            mod_credits: mod_credits,
+            mod_url: mod_url,
+            mod_update_json: mod_update_json,
+            mod_logo_path: mod_logo_path,
+            mod_issue_tracker: mod_issue_tracker
+    )
     doLast {
         def authors = mod_authors.toString().split(',').findAll { !it.isBlank() }
                 .collect { it.strip() }
