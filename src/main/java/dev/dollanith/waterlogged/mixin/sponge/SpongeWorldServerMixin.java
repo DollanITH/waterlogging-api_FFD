@@ -28,6 +28,15 @@ public abstract class SpongeWorldServerMixin {
     private void waterlogged$trackedRemoval(Args args, BlockPos pos, boolean drops) {
         args.set(2, WaterloggedWorldHooks.removalState((World) (Object) this, pos, args.get(2)));
     }
+    @Inject(method = {"destroyBlock", "func_175655_b"}, at = @At("RETURN"),
+            require = 1, remap = false)
+    private void waterlogged$afterTrackedRemoval(BlockPos pos, boolean drops,
+            CallbackInfoReturnable<Boolean> result) {
+        if (result.getReturnValue()) {
+            dev.dollanith.waterlogged.api.WaterloggedBlockApi.afterBlockRemoved(
+                    (World) (Object) this, pos);
+        }
+    }
     @Inject(method = {
             "neighborChanged(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/Block;Lnet/minecraft/util/math/BlockPos;)V",
             "func_190524_a(Lnet/minecraft/util/math/BlockPos;Lnet/minecraft/block/Block;Lnet/minecraft/util/math/BlockPos;)V"},

@@ -17,7 +17,7 @@ import net.minecraftforge.fml.common.event.FMLModIdMappingEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 
-@Mod(modid = WaterloggedMod.MODID, name = "Waterlogged", version = "0.1.9-beta",
+@Mod(modid = WaterloggedMod.MODID, name = "Waterlogged", version = "0.1.10-beta",
         guiFactory = "dev.dollanith.waterlogged.client.gui.WaterloggedGuiFactory")
 @Mod.EventBusSubscriber(modid = WaterloggedMod.MODID)
 public final class WaterloggedMod {

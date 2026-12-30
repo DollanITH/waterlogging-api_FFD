@@ -41,6 +41,14 @@ public abstract class BlockMixin {
         }
     }
 
+    @Inject(method = "removedByPlayer", at = @At("RETURN"))
+    private void waterlogged$afterRemoveByPlayer(IBlockState state, World world, BlockPos pos,
+            EntityPlayer player, boolean willHarvest, CallbackInfoReturnable<Boolean> result) {
+        if (!world.isRemote && result.getReturnValue()) {
+            WaterloggedBlockApi.afterBlockRemoved(world, pos);
+        }
+    }
+
     @Redirect(method = "onBlockExploded", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/World;setBlockToAir(Lnet/minecraft/util/math/BlockPos;)Z"))
     private boolean waterlogged$explode(World world, BlockPos pos) {

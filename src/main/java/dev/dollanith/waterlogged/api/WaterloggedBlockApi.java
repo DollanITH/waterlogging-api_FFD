@@ -719,6 +719,9 @@ public final class WaterloggedBlockApi {
             }
         }
         world.markBlockRangeForRenderUpdate(pos.add(-1, -1, -1), pos.add(1, 1, 1));
+        // The cleared host itself does not receive the neighbor notifications
+        // it sends. Recheck it after the surrounding sources have been updated.
+        if (!world.isRemote) afterNeighborChanged(world, pos);
     }
 
     /** Match the upstream removal path: harvest the host first, then replace
@@ -760,6 +763,7 @@ public final class WaterloggedBlockApi {
                 world.scheduleUpdate(pos, next.getBlock(), 1);
                 world.notifyNeighborsOfStateChange(pos, next.getBlock(), false);
             }
+            if (!world.isRemote) afterBlockRemoved(world, pos);
             if (world.isRemote) {
                 world.markBlockRangeForRenderUpdate(pos.add(-1, -1, -1),
                         pos.add(1, 1, 1));
@@ -803,6 +807,14 @@ public final class WaterloggedBlockApi {
         Fluid fluid = getFluidForBlock(state.getBlock());
         if (fluid != null && !isWaterlogged(world, pos)) {
             world.scheduleUpdate(pos, state.getBlock(), fluidTickRate(world, fluid));
+        }
+    }
+
+    public static void afterBlockRemoved(World world, BlockPos pos) {
+        if (world.isRemote) return;
+        afterNeighborChanged(world, pos);
+        for (EnumFacing side : EnumFacing.VALUES) {
+            afterNeighborChanged(world, pos.offset(side));
         }
     }
 
